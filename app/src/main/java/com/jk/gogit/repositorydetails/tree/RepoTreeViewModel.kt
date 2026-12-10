@@ -20,7 +20,7 @@ class RepoTreeViewModel(
     private val repo: String,
     private var basePath: String,
 ) : ViewModel() {
-    private val _userListStateFlow = MutableStateFlow<UiState>(UiState.Empty)
+    private val _userListStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val userListStateFlow = _userListStateFlow.asStateFlow()
 
     init {

@@ -1,5 +1,9 @@
 package com.jk.gogit.navigation
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.hoppers.networkmodule.AuthManager
@@ -22,6 +26,10 @@ import com.jk.gogit.users.UserListScreen
 fun Start() {
     NavHost(
         navController = LocalNavController.current,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
         startDestination = if (AuthManager.getAccessToken().isNullOrEmpty()) AppScreens.LOGIN.route else AppScreens.HOME.route,
     ) {
         composable(route = AppScreens.LOGIN.route) {

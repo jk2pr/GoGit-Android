@@ -12,12 +12,10 @@ import org.koin.core.context.GlobalContext.startKoin
 class GoGitApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        applicationContext
-        val sharedPreferences = getSharedPreferences("auth", MODE_PRIVATE)
+        val sharedPreferences = AuthManager.createEncryptedSharedPreferences(this)
         AuthManager.initialize(sharedPreferences, onLogout = {
             sharedPreferences.edit { clear() }
-            FirebaseAuth.getInstance()
-            //  firebaseAuth.signOut()
+            FirebaseAuth.getInstance().signOut()
             showToast()
         })
         startKoin {

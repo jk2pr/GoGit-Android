@@ -55,6 +55,7 @@ fun Page(
     val connection by connectivityStatus()
     val isConnected = connection === ConnectionStatus.Connected
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { AppBar(menuItems = menuItems, title = title) },
         floatingActionButton = floatingActionButton,
         content = { paddingValues ->
@@ -62,7 +63,7 @@ fun Page(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(top = paddingValues.calculateTopPadding()),
+                        .padding(paddingValues),
                 contentAlignment = contentAlignment,
             ) {
                 content()

@@ -26,7 +26,7 @@ class RepoListViewModel(
     private val filter: String = "",
     private val repoName: String = "",
 ) : ViewModel() {
-    private val _repoStateFlow = MutableStateFlow<UiState>(UiState.Empty)
+    private val _repoStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val repoStateFlow = _repoStateFlow.asStateFlow()
     private val _languageMapStateFlow = MutableStateFlow<Map<String, List<Repos?>>>(emptyMap())
     val languageMapStateFlow = _languageMapStateFlow.asStateFlow()

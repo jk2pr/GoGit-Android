@@ -43,7 +43,7 @@ fun UserListScreen() {
     Page(title = { Text(text = filter.replaceFirstChar { it.uppercase() }) }) {
         when (val result = viewModel.userListStateFlow.collectAsState().value) {
             is UiState.Loading -> CircularProgressIndicator()
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 val items = result.data as List<*>
                 LazyColumn(
                     verticalArrangement = Arrangement.Top,

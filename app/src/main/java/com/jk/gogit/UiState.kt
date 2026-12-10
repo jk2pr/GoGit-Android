@@ -1,17 +1,17 @@
 package com.jk.gogit
 
-sealed class UiState {
-    data class Content(
-        val data: Any,
+sealed class UiState<out T> {
+    data class Content<out T>(
+        val data: T,
         val tag: Long = System.currentTimeMillis(),
-    ) : UiState()
+    ) : UiState<T>()
 
     data class Error(
         val message: String,
         val tag: Long = System.currentTimeMillis(),
-    ) : UiState()
+    ) : UiState<Nothing>()
 
-    object Loading : UiState()
+    data object Loading : UiState<Nothing>()
 
-    object Empty : UiState()
+    data object Empty : UiState<Nothing>()
 }

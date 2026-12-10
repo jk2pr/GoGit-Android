@@ -65,7 +65,7 @@ fun UserProfileScreen() {
                             .size(50.dp),
                 )
 
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 if (result.data is OverViewTabData.OverViewScreenData) {
                     val overViewTabData = result.data
 

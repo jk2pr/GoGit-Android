@@ -1,11 +1,34 @@
 package com.hoppers.networkmodule
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 object AuthManager {
 
     private lateinit var sharedPreferences: SharedPreferences
     private var onLogout: (() -> Unit) = { }
+
+    @Suppress("DEPRECATION")
+    fun createEncryptedSharedPreferences(context: Context): SharedPreferences {
+        return try {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                "auth_encrypted_prefs",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Exception) {
+            Log.e("AuthManager", "Failed to create EncryptedSharedPreferences, falling back to standard", e)
+            context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+        }
+    }
 
     fun initialize(
         sharedPreferences: SharedPreferences,
@@ -16,9 +39,11 @@ object AuthManager {
     }
 
     fun saveAccessToken(token: String, avatarUrl: String, login: String) {
-        sharedPreferences.edit().putString("access_token", token).apply()
-        sharedPreferences.edit().putString("avatarUrl", avatarUrl).apply()
-        sharedPreferences.edit().putString("login", login).apply()
+        sharedPreferences.edit()
+            .putString("access_token", token)
+            .putString("avatarUrl", avatarUrl)
+            .putString("login", login)
+            .apply()
     }
 
     fun getAccessToken(): String? {

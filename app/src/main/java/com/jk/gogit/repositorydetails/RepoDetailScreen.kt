@@ -109,7 +109,7 @@ fun RepoDetailScreen() {
             is UiState.Loading ->
                 CircularProgressIndicator()
 
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 val repo = result.data as GetRepoDetailsQuery.Repository
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),

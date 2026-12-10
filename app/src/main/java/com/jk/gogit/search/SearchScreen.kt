@@ -75,7 +75,7 @@ fun SearchScreen() {
                 is UiState.Error -> OfflineError(message = result.message)
                 is UiState.Empty -> {}
 
-                is UiState.Content -> {
+                is UiState.Content<*> -> {
                     val nodes = result.data as List<*>
                     LazyColumn {
                         items(nodes.size) {
