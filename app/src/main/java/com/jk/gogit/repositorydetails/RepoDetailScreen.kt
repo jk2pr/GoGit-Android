@@ -2,7 +2,6 @@ package com.jk.gogit.repositorydetails
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -82,15 +80,16 @@ fun RepoDetailScreen() {
         savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)!!
     val repoName =
         savedStateHandle.get<String>(AppScreens.REPODETAIL.route)!!
-    val path =
-        savedStateHandle.get<String>(AppScreens.REPOLIST.route)
+    val rawPath = savedStateHandle.get<String>(AppScreens.REPOLIST.route)
+    val readmePath =
+        if (rawPath.isNullOrBlank() || rawPath == "null") "HEAD:README.md" else "$rawPath:README.md"
 
     val viewModel =
         koinViewModel<RepoDetailViewModel>(parameters = {
             parametersOf(
                 login,
                 repoName,
-                "$path:README.md",
+                readmePath,
             )
         })
     val scrollState = rememberScrollState()
@@ -310,15 +309,42 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
     }
 
     val readmeText = repo.readme?.onBlob?.text
-    //  if (readmeText.isNullOrEmpty()) {
-    //    Text(text = "No Description")
-    //  return
-    // }
-    MarkdownText(
-        markdown = readmeText.orEmpty(),
-        modifier = Modifier.background(MaterialTheme.colorScheme.background),
-        style = LocalTextStyle.current.copy(color = LocalContentColor.current),
-    )
+    if (!readmeText.isNullOrBlank()) {
+        OutlinedCard(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.git_repository_line_1),
+                        contentDescription = "README",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "README.md",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp))
+                MarkdownText(
+                    markdown = readmeText,
+                    modifier = Modifier.fillMaxWidth(),
+                    style =
+                        LocalTextStyle.current.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                )
+            }
+        }
+    }
     if (isSheetOpen) {
         repo.refs?.commits.orEmpty().let {
             BottomSheetLayout(

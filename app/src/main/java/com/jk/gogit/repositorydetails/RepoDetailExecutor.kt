@@ -18,12 +18,36 @@ class RepoDetailExecutor
             page: Int,
             perPage: Int,
         ): GetRepoDetailsQuery.Repository {
-            val r =
+            val formattedPath =
+                if (path.isBlank() || path == "null" || path == ":README.md" || path == "null:README.md") {
+                    "HEAD:README.md"
+                } else if (!path.contains(":")) {
+                    "$path:README.md"
+                } else {
+                    path
+                }
+
+            var repositoryData =
                 client
-                    .query(GetRepoDetailsQuery(owner_name = user, repoName = repo, path = path))
+                    .query(GetRepoDetailsQuery(owner_name = user, repoName = repo, path = formattedPath))
                     .execute()
                     .data
-                    ?.repository!!
+                    ?.repository
+
+            if (repositoryData != null && repositoryData.readme == null && formattedPath.endsWith("README.md")) {
+                val fallbackPath = formattedPath.replace("README.md", "readme.md")
+                val fallbackData =
+                    client
+                        .query(GetRepoDetailsQuery(owner_name = user, repoName = repo, path = fallbackPath))
+                        .execute()
+                        .data
+                        ?.repository
+                if (fallbackData?.readme != null) {
+                    repositoryData = repositoryData.copy(readme = fallbackData.readme)
+                }
+            }
+
+            val r = repositoryData ?: throw IllegalStateException("Unable to fetch repository details for $user/$repo")
 
             return r.run {
                 val modifiedPullRequests =
