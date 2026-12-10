@@ -55,7 +55,7 @@ fun CommitListScreen() {
 
             is UiState.Error -> OfflineError(message = result.message)
             is UiState.Empty -> {}
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 val commits = result.data as List<*>
                 if (commits.isEmpty()) {
                     Text(

@@ -89,7 +89,7 @@ fun OrgDetailsScreen() {
                             .size(50.dp),
                 )
 
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 Column(
                     modifier =
                         Modifier

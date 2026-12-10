@@ -19,7 +19,7 @@ class CommitListViewModel(
     private val repo: String,
     private val path: String,
 ) : ViewModel() {
-    private val commitListStateFlowInternal = MutableStateFlow<UiState>(UiState.Empty)
+    private val commitListStateFlowInternal = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val commListStateFlow = commitListStateFlowInternal.asStateFlow()
 
     init {

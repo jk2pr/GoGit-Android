@@ -87,7 +87,7 @@ fun RepoTreeScreen() {
             is UiState.Loading -> {}
             is UiState.Empty -> {}
             is UiState.Error -> OfflineError(message = result.message)
-            is UiState.Content -> {
+            is UiState.Content<*> -> {
                 val d = result.data as PathToFile
                 data.apply {
                     clear()

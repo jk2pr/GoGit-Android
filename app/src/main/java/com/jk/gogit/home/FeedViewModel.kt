@@ -20,7 +20,7 @@ class FeedViewModel(
     private val dispatchers: DispatcherProvider,
     private val login: String,
 ) : ViewModel() {
-    private val _feedStateFlow = MutableStateFlow<UiState>(UiState.Empty)
+    private val _feedStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val feedStateFlow = _feedStateFlow.asStateFlow()
 
     init {

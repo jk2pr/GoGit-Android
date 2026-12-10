@@ -46,16 +46,12 @@ val apolloClient = ApolloClient.Builder()
 class AuthorizationInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request().newBuilder()
-            .apply {
-                val authManager = AuthManager
-                val tokens = authManager.getAccessToken().toString()
-                addHeader("Authorization", "Bearer $tokens")
-            }
-            .build()
-
-        return chain.proceed(request)
-
+        val requestBuilder = chain.request().newBuilder()
+        val token = AuthManager.getAccessToken()
+        if (!token.isNullOrBlank()) {
+            requestBuilder.addHeader("Authorization", "Bearer $token")
+        }
+        return chain.proceed(requestBuilder.build())
     }
 
 }
@@ -68,11 +64,13 @@ val ktorHttpClient = HttpClient(Android) {
     }
     install(Auth) {
         bearer {
-            // Load tokens function retrieves the access token for each request
-            val authManager = AuthManager
-            val tokens = authManager.getAccessToken().toString()
             loadTokens {
-                BearerTokens(tokens, "")
+                val token = AuthManager.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    BearerTokens(token, "")
+                } else {
+                    null
+                }
             }
         }
     }

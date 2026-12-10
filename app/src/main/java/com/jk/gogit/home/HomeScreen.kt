@@ -110,7 +110,7 @@ fun HomeScreen() {
                                 .size(50.dp),
                     )
 
-                is UiState.Content -> {
+                is UiState.Content<*> -> {
                     (result.data as List<*>).let { items ->
                         LazyColumn(
                             Modifier

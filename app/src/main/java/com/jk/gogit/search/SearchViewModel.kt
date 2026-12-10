@@ -18,7 +18,7 @@ class SearchViewModel(
     private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
     private var searchQuery = ""
-    private val _searchStateFlow = MutableStateFlow<UiState>(UiState.Empty)
+    private val _searchStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val searchStateFlow = _searchStateFlow.asStateFlow()
     private var typeStateFlow = SearchType.REPOSITORY
 

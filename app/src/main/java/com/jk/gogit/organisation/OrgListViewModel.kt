@@ -19,7 +19,7 @@ class OrgListViewModel(
     private val dispatchers: DispatcherProvider,
     private val login: String,
 ) : ViewModel() {
-    private val _orgStateFlow = MutableStateFlow<UiState>(UiState.Empty)
+    private val _orgStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val orgStateFlow = _orgStateFlow.asStateFlow()
 
     init {
