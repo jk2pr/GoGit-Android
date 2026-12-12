@@ -6,6 +6,21 @@ enum class IssuePrState {
     MERGED,
 }
 
+enum class PrMergeMethod(
+    val label: String,
+    val description: String,
+) {
+    MERGE("Merge commit", "All commits will be added to the base branch via a merge commit."),
+    SQUASH("Squash and merge", "The commits will be combined into one commit in the base branch."),
+    REBASE("Rebase and merge", "All commits will be rebased and added to the base branch."),
+}
+
+enum class PrMergeableState {
+    MERGEABLE,
+    CONFLICTING,
+    UNKNOWN,
+}
+
 data class IssuePrLabel(
     val name: String,
     val colorHex: String,
@@ -40,10 +55,22 @@ data class IssuePrDetailUiModel(
     val changedFiles: Int = 0,
     val mergedByLogin: String? = null,
     val mergedAt: String? = null,
+    val isDraft: Boolean = false,
+    val mergeable: PrMergeableState = PrMergeableState.UNKNOWN,
+    val viewerCanMerge: Boolean = false,
+    val allowedMergeMethods: List<PrMergeMethod> = emptyList(),
 )
 
 data class IssuePrStateUpdate(
     val state: IssuePrState,
+    val viewerCanClose: Boolean,
+    val viewerCanReopen: Boolean,
+)
+
+data class IssuePrMergeResult(
+    val state: IssuePrState,
+    val mergedByLogin: String?,
+    val mergedAt: String?,
     val viewerCanClose: Boolean,
     val viewerCanReopen: Boolean,
 )
@@ -54,6 +81,8 @@ sealed interface IssuePrActionState {
     data object SubmittingComment : IssuePrActionState
 
     data object TogglingState : IssuePrActionState
+
+    data object Merging : IssuePrActionState
 
     data class Error(
         val message: String,

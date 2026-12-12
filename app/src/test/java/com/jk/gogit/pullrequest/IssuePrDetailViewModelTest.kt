@@ -2,6 +2,7 @@ package com.jk.gogit.pullrequest
 
 import com.jk.gogit.DispatcherProvider
 import com.jk.gogit.UiState
+import com.jk.gogit.extensions.GitHubApiException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -175,9 +177,125 @@ class IssuePrDetailViewModelTest {
             assertEquals(IssuePrActionState.Idle, viewModel.actionStateFlow.value)
         }
 
+    @Test
+    fun `mergePullRequest transitions PR to MERGED using selected method`() =
+        runTest(testDispatcher) {
+            val fake = FakeIssuePrDetailDataSource()
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 10,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            viewModel.mergePullRequest(PrMergeMethod.SQUASH)
+            advanceUntilIdle()
+
+            assertEquals(PrMergeMethod.SQUASH, fake.lastMergeMethod)
+            val mergedDetail = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(IssuePrState.MERGED, mergedDetail.state)
+            assertEquals("octocat", mergedDetail.mergedByLogin)
+            assertEquals("just now", mergedDetail.mergedAt)
+            assertEquals(false, mergedDetail.viewerCanClose)
+            assertEquals(IssuePrActionState.Idle, viewModel.actionStateFlow.value)
+        }
+
+    @Test
+    fun `mergePullRequest is ignored when draft conflicting or method disallowed`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    isDraft = true
+                }
+            val draftVm =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 11,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+            draftVm.mergePullRequest(PrMergeMethod.MERGE)
+            advanceUntilIdle()
+            assertNull(fake.lastMergeMethod)
+
+            fake.isDraft = false
+            fake.mergeable = PrMergeableState.CONFLICTING
+            val conflictVm =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 12,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+            conflictVm.mergePullRequest(PrMergeMethod.MERGE)
+            advanceUntilIdle()
+            assertNull(fake.lastMergeMethod)
+
+            fake.mergeable = PrMergeableState.MERGEABLE
+            fake.allowedMergeMethods = listOf(PrMergeMethod.SQUASH)
+            val disallowedMethodVm =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 13,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+            disallowedMethodVm.mergePullRequest(PrMergeMethod.REBASE)
+            advanceUntilIdle()
+            assertNull(fake.lastMergeMethod)
+        }
+
+    @Test
+    fun `mergePullRequest failure surfaces GitHubApiException message`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    mergeError = GitHubApiException("Required status check is expected.")
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 14,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            viewModel.mergePullRequest(PrMergeMethod.MERGE)
+            advanceUntilIdle()
+
+            val detail = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(IssuePrState.OPEN, detail.state)
+            assertEquals(
+                IssuePrActionState.Error("Required status check is expected."),
+                viewModel.actionStateFlow.value,
+            )
+        }
+
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
         var fetchError: Throwable? = null
         var commentError: Throwable? = null
+        var mergeError: Throwable? = null
+        var isDraft: Boolean = false
+        var mergeable: PrMergeableState = PrMergeableState.MERGEABLE
+        var allowedMergeMethods: List<PrMergeMethod> =
+            listOf(PrMergeMethod.MERGE, PrMergeMethod.SQUASH, PrMergeMethod.REBASE)
+        var lastMergeMethod: PrMergeMethod? = null
         val addedComments = mutableListOf<String>()
 
         override suspend fun fetchDetail(
@@ -201,6 +319,10 @@ class IssuePrDetailViewModelTest {
                 comments = emptyList(),
                 viewerCanClose = true,
                 viewerCanReopen = false,
+                isDraft = isDraft,
+                mergeable = mergeable,
+                viewerCanMerge = true,
+                allowedMergeMethods = allowedMergeMethods,
             )
         }
 
@@ -237,5 +359,20 @@ class IssuePrDetailViewModelTest {
                     viewerCanReopen = false,
                 )
             }
+
+        override suspend fun mergePullRequest(
+            pullRequestId: String,
+            method: PrMergeMethod,
+        ): IssuePrMergeResult {
+            mergeError?.let { throw it }
+            lastMergeMethod = method
+            return IssuePrMergeResult(
+                state = IssuePrState.MERGED,
+                mergedByLogin = "octocat",
+                mergedAt = "just now",
+                viewerCanClose = false,
+                viewerCanReopen = false,
+            )
+        }
     }
 }

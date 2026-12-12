@@ -54,11 +54,7 @@ class IssuePrDetailViewModel(
         val currentContent = _detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel> ?: return
         val currentDetail = currentContent.data
 
-        if (_actionStateFlow.value is IssuePrActionState.SubmittingComment ||
-            _actionStateFlow.value is IssuePrActionState.TogglingState
-        ) {
-            return
-        }
+        if (isActionInFlight()) return
 
         viewModelScope.launch(dispatchers.main) {
             _actionStateFlow.value = IssuePrActionState.SubmittingComment
@@ -92,11 +88,7 @@ class IssuePrDetailViewModel(
 
         if (shouldClose && !currentDetail.viewerCanClose) return
         if (!shouldClose && !currentDetail.viewerCanReopen) return
-        if (_actionStateFlow.value is IssuePrActionState.SubmittingComment ||
-            _actionStateFlow.value is IssuePrActionState.TogglingState
-        ) {
-            return
-        }
+        if (isActionInFlight()) return
 
         viewModelScope.launch(dispatchers.main) {
             _actionStateFlow.value = IssuePrActionState.TogglingState
@@ -127,9 +119,59 @@ class IssuePrDetailViewModel(
         }
     }
 
+    fun mergePullRequest(method: PrMergeMethod) {
+        val currentContent = _detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel> ?: return
+        val currentDetail = currentContent.data
+
+        if (!currentDetail.isPullRequest ||
+            currentDetail.state != IssuePrState.OPEN ||
+            currentDetail.isDraft ||
+            !currentDetail.viewerCanMerge ||
+            currentDetail.mergeable != PrMergeableState.MERGEABLE ||
+            method !in currentDetail.allowedMergeMethods ||
+            isActionInFlight()
+        ) {
+            return
+        }
+
+        viewModelScope.launch(dispatchers.main) {
+            _actionStateFlow.value = IssuePrActionState.Merging
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.mergePullRequest(
+                        pullRequestId = currentDetail.id,
+                        method = method,
+                    )
+                }
+            }.onSuccess { merged ->
+                val latest =
+                    (_detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel>)?.data
+                        ?: currentDetail
+                _detailStateFlow.value =
+                    UiState.Content(
+                        latest.copy(
+                            state = merged.state,
+                            mergedByLogin = merged.mergedByLogin,
+                            mergedAt = merged.mergedAt,
+                            viewerCanClose = merged.viewerCanClose,
+                            viewerCanReopen = merged.viewerCanReopen,
+                        ),
+                    )
+                _actionStateFlow.value = IssuePrActionState.Idle
+            }.onFailure { error ->
+                _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
+            }
+        }
+    }
+
     fun clearActionError() {
         if (_actionStateFlow.value is IssuePrActionState.Error) {
             _actionStateFlow.value = IssuePrActionState.Idle
         }
     }
+
+    private fun isActionInFlight(): Boolean =
+        _actionStateFlow.value is IssuePrActionState.SubmittingComment ||
+            _actionStateFlow.value is IssuePrActionState.TogglingState ||
+            _actionStateFlow.value is IssuePrActionState.Merging
 }

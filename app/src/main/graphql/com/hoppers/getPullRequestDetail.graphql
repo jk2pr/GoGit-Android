@@ -1,5 +1,9 @@
 query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
     repository(owner: $owner, name: $repoName) {
+        viewerPermission
+        mergeCommitAllowed
+        squashMergeAllowed
+        rebaseMergeAllowed
         pullRequest(number: $number) {
             id
             number
@@ -7,6 +11,8 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
             body
             state
             createdAt
+            isDraft
+            mergeable
             merged
             mergedAt
             mergedBy {

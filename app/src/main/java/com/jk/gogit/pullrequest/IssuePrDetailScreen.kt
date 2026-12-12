@@ -23,8 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +121,9 @@ fun IssuePrDetailScreen() {
                 viewModel.clearActionError()
             }
 
-            is IssuePrActionState.TogglingState -> Unit
+            is IssuePrActionState.TogglingState,
+            is IssuePrActionState.Merging,
+            -> Unit
         }
     }
 
@@ -176,6 +185,7 @@ fun IssuePrDetailScreen() {
                     onCommentDraftChange = { commentDraft = it },
                     onSubmitComment = { viewModel.addComment(commentDraft) },
                     onToggleState = { viewModel.toggleState() },
+                    onMergePullRequest = { method -> viewModel.mergePullRequest(method) },
                     onAuthorClick = { login ->
                         if (login.isNotBlank()) {
                             navController.currentBackStackEntry
@@ -198,11 +208,13 @@ private fun IssuePrDetailContent(
     onCommentDraftChange: (String) -> Unit,
     onSubmitComment: () -> Unit,
     onToggleState: () -> Unit,
+    onMergePullRequest: (PrMergeMethod) -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
     val isTogglingState = actionState is IssuePrActionState.TogglingState
-    val isBusy = isSubmittingComment || isTogglingState
+    val isMerging = actionState is IssuePrActionState.Merging
+    val isBusy = isSubmittingComment || isTogglingState || isMerging
 
     Column(
         modifier =
@@ -222,8 +234,10 @@ private fun IssuePrDetailContent(
                 IssuePrHeaderCard(
                     detail = detail,
                     isTogglingState = isTogglingState,
+                    isMerging = isMerging,
                     isBusy = isBusy,
                     onToggleState = onToggleState,
+                    onMergePullRequest = onMergePullRequest,
                     onAuthorClick = onAuthorClick,
                 )
             }
@@ -276,13 +290,19 @@ private fun IssuePrDetailContent(
 private fun IssuePrHeaderCard(
     detail: IssuePrDetailUiModel,
     isTogglingState: Boolean,
+    isMerging: Boolean,
     isBusy: Boolean,
     onToggleState: () -> Unit,
+    onMergePullRequest: (PrMergeMethod) -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
     val canToggle =
         (detail.state == IssuePrState.OPEN && detail.viewerCanClose) ||
             (detail.state == IssuePrState.CLOSED && detail.viewerCanReopen)
+    val showMergeSection =
+        detail.isPullRequest &&
+            detail.state == IssuePrState.OPEN &&
+            detail.viewerCanMerge
 
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -312,6 +332,14 @@ private fun IssuePrHeaderCard(
                     text = detail.createdAt,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (detail.state == IssuePrState.MERGED && !detail.mergedByLogin.isNullOrBlank()) {
+                Text(
+                    text = "Merged by ${detail.mergedByLogin}${detail.mergedAt?.let { " $it" }.orEmpty()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MAGENTA_500,
                 )
             }
 
@@ -356,8 +384,20 @@ private fun IssuePrHeaderCard(
                 )
             }
 
-            if (canToggle) {
+            if (showMergeSection) {
                 HorizontalDivider()
+                MergePullRequestSection(
+                    detail = detail,
+                    isMerging = isMerging,
+                    isBusy = isBusy,
+                    onMergePullRequest = onMergePullRequest,
+                )
+            }
+
+            if (canToggle) {
+                if (!showMergeSection) {
+                    HorizontalDivider()
+                }
                 val isOpen = detail.state == IssuePrState.OPEN
                 val actionText =
                     when {
@@ -381,6 +421,163 @@ private fun IssuePrHeaderCard(
                     }
                     Text(text = actionText)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MergePullRequestSection(
+    detail: IssuePrDetailUiModel,
+    isMerging: Boolean,
+    isBusy: Boolean,
+    onMergePullRequest: (PrMergeMethod) -> Unit,
+) {
+    when {
+        detail.isDraft -> {
+            Text(
+                text = "Draft pull request — mark ready for review before merging.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        detail.mergeable == PrMergeableState.CONFLICTING -> {
+            Text(
+                text = "This branch has conflicts that must be resolved before merging.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        detail.mergeable == PrMergeableState.UNKNOWN -> {
+            Text(
+                text = "Checking mergeability...",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        detail.allowedMergeMethods.isEmpty() -> {
+            Text(
+                text = "No merge methods are enabled for this repository.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        else -> {
+            var selectedMethod by remember(detail.id, detail.allowedMergeMethods) {
+                mutableStateOf(detail.allowedMergeMethods.first())
+            }
+            var showMethodMenu by remember { mutableStateOf(false) }
+            var showConfirmDialog by remember { mutableStateOf(false) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { showConfirmDialog = true },
+                    enabled = !isBusy,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = GREEN_500,
+                            contentColor = Color.White,
+                        ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (isMerging) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(text = selectedMethod.label)
+                }
+
+                if (detail.allowedMergeMethods.size > 1) {
+                    Box {
+                        OutlinedButton(
+                            onClick = { showMethodMenu = true },
+                            enabled = !isBusy,
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Select merge method",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showMethodMenu,
+                            onDismissRequest = { showMethodMenu = false },
+                        ) {
+                            detail.allowedMergeMethods.forEach { method ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = method.label,
+                                                fontWeight =
+                                                    if (method == selectedMethod) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Normal
+                                                    },
+                                            )
+                                            Text(
+                                                text = method.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedMethod = method
+                                        showMethodMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showConfirmDialog) {
+                AlertDialog(
+                    onDismissRequest = { showConfirmDialog = false },
+                    title = { Text(text = selectedMethod.label) },
+                    text = {
+                        Text(
+                            text =
+                                "Merge #${detail.number} (${detail.headRefName} -> ${detail.baseRefName}) " +
+                                    "using ${selectedMethod.label}?",
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showConfirmDialog = false
+                                onMergePullRequest(selectedMethod)
+                            },
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = GREEN_500,
+                                    contentColor = Color.White,
+                                ),
+                        ) {
+                            Text(text = "Confirm merge")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showConfirmDialog = false }) {
+                            Text(text = "Cancel")
+                        }
+                    },
+                )
             }
         }
     }
@@ -673,12 +870,21 @@ private fun IssuePrDetailContentPreview() {
                     additions = 180,
                     deletions = 12,
                     changedFiles = 6,
+                    mergeable = PrMergeableState.MERGEABLE,
+                    viewerCanMerge = true,
+                    allowedMergeMethods =
+                        listOf(
+                            PrMergeMethod.MERGE,
+                            PrMergeMethod.SQUASH,
+                            PrMergeMethod.REBASE,
+                        ),
                 ),
             actionState = IssuePrActionState.Idle,
             commentDraft = "",
             onCommentDraftChange = {},
             onSubmitComment = {},
             onToggleState = {},
+            onMergePullRequest = {},
             onAuthorClick = {},
         )
     }

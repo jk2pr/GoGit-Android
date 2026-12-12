@@ -59,9 +59,14 @@ fun Float.format(): String =
 
 fun String.toColor(): Color = Color(android.graphics.Color.parseColor(this))
 
+class GitHubApiException(
+    override val message: String,
+) : Exception(message)
+
 fun Throwable.printifyMessage(): String {
     val root = if (this is ApolloException && cause != null) cause else this
     return when (root) {
+        is GitHubApiException -> root.message
         is ApolloHttpException ->
             if (root.statusCode == 401) {
                 "Unauthorized access, Please login again"

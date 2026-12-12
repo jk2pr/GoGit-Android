@@ -6,10 +6,15 @@ import com.hoppers.CloseIssueMutation
 import com.hoppers.ClosePullRequestMutation
 import com.hoppers.GetIssueDetailQuery
 import com.hoppers.GetPullRequestDetailQuery
+import com.hoppers.MergePullRequestMutation
 import com.hoppers.ReopenIssueMutation
 import com.hoppers.ReopenPullRequestMutation
 import com.hoppers.type.IssueState
+import com.hoppers.type.MergeableState
+import com.hoppers.type.PullRequestMergeMethod
 import com.hoppers.type.PullRequestState
+import com.hoppers.type.RepositoryPermission
+import com.jk.gogit.extensions.GitHubApiException
 import com.jk.gogit.extensions.formatDateRelativeToToday
 import com.jk.gogit.extensions.toDate
 import javax.inject.Inject
@@ -32,6 +37,11 @@ interface IssuePrDetailDataSource {
         isPullRequest: Boolean,
         close: Boolean,
     ): IssuePrStateUpdate
+
+    suspend fun mergePullRequest(
+        pullRequestId: String,
+        method: PrMergeMethod,
+    ): IssuePrMergeResult
 }
 
 class IssuePrDetailExecutor
@@ -123,21 +133,31 @@ class IssuePrDetailExecutor
                     .execute()
             response.exception?.let { throw it }
 
+            val repository =
+                response.data?.repository
+                    ?: throw IllegalStateException("Repository $owner/$repo not found")
             val pr =
-                response.data?.repository?.pullRequest
+                repository.pullRequest
                     ?: throw IllegalStateException("Pull request #$number not found in $owner/$repo")
+
+            val allowedMethods =
+                buildList {
+                    if (repository.mergeCommitAllowed) add(PrMergeMethod.MERGE)
+                    if (repository.squashMergeAllowed) add(PrMergeMethod.SQUASH)
+                    if (repository.rebaseMergeAllowed) add(PrMergeMethod.REBASE)
+                }
+
+            val canWrite =
+                repository.viewerPermission == RepositoryPermission.ADMIN ||
+                    repository.viewerPermission == RepositoryPermission.MAINTAIN ||
+                    repository.viewerPermission == RepositoryPermission.WRITE
 
             return IssuePrDetailUiModel(
                 id = pr.id,
                 number = pr.number,
                 title = pr.title,
                 body = pr.body,
-                state =
-                    when (pr.state) {
-                        PullRequestState.OPEN -> IssuePrState.OPEN
-                        PullRequestState.MERGED -> IssuePrState.MERGED
-                        else -> IssuePrState.CLOSED
-                    },
+                state = pr.state.toIssuePrState(),
                 isPullRequest = true,
                 createdAt = formatTimestamp(pr.createdAt),
                 authorLogin = pr.author?.login.orEmpty(),
@@ -178,6 +198,15 @@ class IssuePrDetailExecutor
                 changedFiles = pr.changedFiles,
                 mergedByLogin = pr.mergedBy?.login,
                 mergedAt = pr.mergedAt?.let { formatTimestamp(it) },
+                isDraft = pr.isDraft,
+                mergeable =
+                    when (pr.mergeable) {
+                        MergeableState.MERGEABLE -> PrMergeableState.MERGEABLE
+                        MergeableState.CONFLICTING -> PrMergeableState.CONFLICTING
+                        else -> PrMergeableState.UNKNOWN
+                    },
+                viewerCanMerge = canWrite,
+                allowedMergeMethods = allowedMethods,
             )
         }
 
@@ -224,7 +253,9 @@ class IssuePrDetailExecutor
                     response.exception?.let { throw it }
                     val pr =
                         response.data?.closePullRequest?.pullRequest
-                            ?: throw IllegalStateException("Unable to close pull request")
+                            ?: throw GitHubApiException(
+                                response.errors?.firstOrNull()?.message ?: "Unable to close pull request",
+                            )
                     IssuePrStateUpdate(
                         state = pr.state.toIssuePrState(),
                         viewerCanClose = pr.viewerCanClose,
@@ -238,7 +269,9 @@ class IssuePrDetailExecutor
                     response.exception?.let { throw it }
                     val pr =
                         response.data?.reopenPullRequest?.pullRequest
-                            ?: throw IllegalStateException("Unable to reopen pull request")
+                            ?: throw GitHubApiException(
+                                response.errors?.firstOrNull()?.message ?: "Unable to reopen pull request",
+                            )
                     IssuePrStateUpdate(
                         state = pr.state.toIssuePrState(),
                         viewerCanClose = pr.viewerCanClose,
@@ -254,7 +287,9 @@ class IssuePrDetailExecutor
                     response.exception?.let { throw it }
                     val issue =
                         response.data?.closeIssue?.issue
-                            ?: throw IllegalStateException("Unable to close issue")
+                            ?: throw GitHubApiException(
+                                response.errors?.firstOrNull()?.message ?: "Unable to close issue",
+                            )
                     IssuePrStateUpdate(
                         state = issue.state.toIssuePrState(),
                         viewerCanClose = issue.viewerCanClose,
@@ -268,7 +303,9 @@ class IssuePrDetailExecutor
                     response.exception?.let { throw it }
                     val issue =
                         response.data?.reopenIssue?.issue
-                            ?: throw IllegalStateException("Unable to reopen issue")
+                            ?: throw GitHubApiException(
+                                response.errors?.firstOrNull()?.message ?: "Unable to reopen issue",
+                            )
                     IssuePrStateUpdate(
                         state = issue.state.toIssuePrState(),
                         viewerCanClose = issue.viewerCanClose,
@@ -276,6 +313,41 @@ class IssuePrDetailExecutor
                     )
                 }
             }
+
+        override suspend fun mergePullRequest(
+            pullRequestId: String,
+            method: PrMergeMethod,
+        ): IssuePrMergeResult {
+            val apolloMethod =
+                when (method) {
+                    PrMergeMethod.MERGE -> PullRequestMergeMethod.MERGE
+                    PrMergeMethod.SQUASH -> PullRequestMergeMethod.SQUASH
+                    PrMergeMethod.REBASE -> PullRequestMergeMethod.REBASE
+                }
+            val response =
+                client
+                    .mutation(
+                        MergePullRequestMutation(
+                            pullRequestId = pullRequestId,
+                            mergeMethod = apolloMethod,
+                        ),
+                    ).execute()
+            response.exception?.let { throw it }
+
+            val pr =
+                response.data?.mergePullRequest?.pullRequest
+                    ?: throw GitHubApiException(
+                        response.errors?.firstOrNull()?.message ?: "Unable to merge pull request",
+                    )
+
+            return IssuePrMergeResult(
+                state = pr.state.toIssuePrState(),
+                mergedByLogin = pr.mergedBy?.login,
+                mergedAt = pr.mergedAt?.let { formatTimestamp(it) },
+                viewerCanClose = pr.viewerCanClose,
+                viewerCanReopen = pr.viewerCanReopen,
+            )
+        }
 
         private fun IssueState.toIssuePrState(): IssuePrState =
             when (this) {
