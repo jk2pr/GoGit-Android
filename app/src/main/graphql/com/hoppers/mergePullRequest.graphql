@@ -1,0 +1,15 @@
+mutation mergePullRequest($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
+    mergePullRequest(input: { pullRequestId: $pullRequestId, mergeMethod: $mergeMethod }) {
+        pullRequest {
+            id
+            state
+            merged
+            mergedAt
+            mergedBy {
+                login
+            }
+            viewerCanClose
+            viewerCanReopen
+        }
+    }
+}
