@@ -31,6 +31,8 @@ sealed class AppScreens(
 
     data object ISSUEPRDETAIL : AppScreens(ScreenName.ISSUE_PR_DETAIL_SCREEN)
 
+    data object PRCHANGEDFILES : AppScreens(ScreenName.PR_CHANGED_FILES_SCREEN)
+
     class ScreenName {
         companion object {
             const val LOGIN_SCREEN: String = "login_screen"
@@ -47,6 +49,7 @@ sealed class AppScreens(
             const val COMMIT_LIST_SCREEN: String = "commit_list_screen"
             const val FILE_CONTENT_SCREEN: String = "file_content_screen"
             const val ISSUE_PR_DETAIL_SCREEN: String = "issue_pr_detail_screen"
+            const val PR_CHANGED_FILES_SCREEN: String = "pr_changed_files_screen"
         }
     }
 }

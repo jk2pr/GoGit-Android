@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -228,6 +229,14 @@ fun IssuePrDetailScreen() {
                             navController.navigate(AppScreens.USERPROFILE.route)
                         }
                     },
+                    onChangedFilesClick = {
+                        navController.currentBackStackEntry?.savedStateHandle?.apply {
+                            set(NavigationArgs.USER_NAME, owner)
+                            set(NavigationArgs.REPO_NAME, repo)
+                            set(NavigationArgs.ISSUE_NUMBER, number)
+                        }
+                        navController.navigate(AppScreens.PRCHANGEDFILES.route)
+                    },
                 )
             }
         }
@@ -245,6 +254,7 @@ private fun IssuePrDetailContent(
     onMergePullRequest: (PrMergeMethod) -> Unit,
     onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onChangedFilesClick: () -> Unit,
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
     val isTogglingState = actionState is IssuePrActionState.TogglingState
@@ -275,6 +285,7 @@ private fun IssuePrDetailContent(
                     onMergePullRequest = onMergePullRequest,
                     onCheckClick = onCheckClick,
                     onAuthorClick = onAuthorClick,
+                    onChangedFilesClick = onChangedFilesClick,
                 )
             }
 
@@ -332,6 +343,7 @@ private fun IssuePrHeaderCard(
     onMergePullRequest: (PrMergeMethod) -> Unit,
     onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onChangedFilesClick: () -> Unit,
 ) {
     val canToggle =
         (detail.state == IssuePrState.OPEN && detail.viewerCanClose) ||
@@ -391,6 +403,7 @@ private fun IssuePrHeaderCard(
                     additions = detail.additions,
                     deletions = detail.deletions,
                     changedFiles = detail.changedFiles,
+                    onChangedFilesClick = onChangedFilesClick,
                 )
             }
 
@@ -925,8 +938,9 @@ private fun PullRequestMetadataRow(
     additions: Int,
     deletions: Int,
     changedFiles: Int,
+    onChangedFilesClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(8.dp),
@@ -940,22 +954,44 @@ private fun PullRequestMetadataRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "+$additions",
-                style = MaterialTheme.typography.labelMedium,
-                color = GREEN_500,
-            )
-            Text(
-                text = "-$deletions",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFB3261E),
-            )
-            Text(
-                text = "$changedFiles files",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(8.dp),
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = changedFiles > 0, onClick = onChangedFilesClick),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "+$additions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GREEN_500,
+                )
+                Text(
+                    text = "-$deletions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFB3261E),
+                )
+                Text(
+                    text = "$changedFiles ${if (changedFiles == 1) "file" else "files"}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (changedFiles > 0) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "View changed files",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -1197,6 +1233,7 @@ private fun IssuePrDetailContentPreview() {
             onMergePullRequest = {},
             onCheckClick = {},
             onAuthorClick = {},
+            onChangedFilesClick = {},
         )
     }
 }

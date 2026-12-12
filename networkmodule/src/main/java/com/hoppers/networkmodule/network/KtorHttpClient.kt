@@ -72,6 +72,9 @@ val ktorHttpClient = HttpClient(Android) {
                     null
                 }
             }
+            sendWithoutRequest { request ->
+                request.url.host == "api.github.com"
+            }
         }
     }
     defaultRequest {
