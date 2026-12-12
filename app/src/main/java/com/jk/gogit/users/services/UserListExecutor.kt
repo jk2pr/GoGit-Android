@@ -1,6 +1,6 @@
 package com.jk.gogit.users.services
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetFollowersAndFollowingQuery
 import com.hoppers.GetStargazersQuery
 import com.hoppers.GetWatchersQuery
@@ -20,12 +20,9 @@ class UserListExecutor
         ): List<UserFields?> {
             val query = GetFollowersAndFollowingQuery(username = user)
 
-            val response =
-                client
-                    .query(query)
-                    .execute()
-                    .data
-                    ?.user
+            val apolloResponse = client.query(query).execute()
+            apolloResponse.exception?.let { throw it }
+            val response = apolloResponse.data?.user
 
             return response?.let { usr ->
                 when (type) {

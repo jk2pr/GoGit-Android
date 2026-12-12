@@ -1,6 +1,6 @@
 package com.jk.gogit.organisation
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetUserOrganizationQuery
 import com.hoppers.fragment.Org
 import javax.inject.Inject
@@ -10,15 +10,15 @@ class OrgExecutor
     constructor(
         private val client: ApolloClient,
     ) {
-        suspend fun execute(user: String): List<Org> =
-            client
-                .query(GetUserOrganizationQuery(user))
-                .execute()
-                .data
+        suspend fun execute(user: String): List<Org> {
+            val response = client.query(GetUserOrganizationQuery(user)).execute()
+            response.exception?.let { throw it }
+            return response.data
                 ?.user
                 ?.organizations
                 ?.nodes
                 ?.map {
                     it?.org as Org
                 }.orEmpty()
+        }
     }

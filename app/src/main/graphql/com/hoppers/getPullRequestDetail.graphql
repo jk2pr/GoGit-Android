@@ -1,0 +1,45 @@
+query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
+    repository(owner: $owner, name: $repoName) {
+        pullRequest(number: $number) {
+            id
+            number
+            title
+            body
+            state
+            createdAt
+            merged
+            mergedAt
+            mergedBy {
+                login
+            }
+            baseRefName
+            headRefName
+            additions
+            deletions
+            changedFiles
+            viewerCanClose
+            viewerCanReopen
+            author {
+                login
+                avatarUrl
+            }
+            labels(first: 10) {
+                nodes {
+                    name
+                    color
+                }
+            }
+            comments(first: 50) {
+                nodes {
+                    id
+                    body
+                    createdAt
+                    author {
+                        login
+                        avatarUrl
+                    }
+                }
+            }
+        }
+    }
+}

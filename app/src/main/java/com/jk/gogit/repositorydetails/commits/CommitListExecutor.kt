@@ -1,6 +1,6 @@
 package com.jk.gogit.repositorydetails.commits
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetCommitsQuery
 import com.jk.gogit.extensions.formatDateRelativeToToday
 import com.jk.gogit.extensions.toDate
@@ -23,11 +23,13 @@ class CommitListExecutor
             page: Int,
             perPage: Int,
         ): List<CommitData> {
-            val r =
+            val commitResponse =
                 client
                     .query(GetCommitsQuery(owner = user, name = repo, branch = branch))
                     .execute()
-                    .data!!
+            commitResponse.exception?.let { throw it }
+            val r =
+                commitResponse.data!!
                     .repository
                     ?.ref
                     ?.target

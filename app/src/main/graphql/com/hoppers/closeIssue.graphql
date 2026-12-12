@@ -1,0 +1,10 @@
+mutation closeIssue($issueId: ID!) {
+    closeIssue(input: { issueId: $issueId }) {
+        issue {
+            id
+            state
+            viewerCanClose
+            viewerCanReopen
+        }
+    }
+}

@@ -1,0 +1,301 @@
+package com.jk.gogit.pullrequest
+
+import com.apollographql.apollo.ApolloClient
+import com.hoppers.AddCommentMutation
+import com.hoppers.CloseIssueMutation
+import com.hoppers.ClosePullRequestMutation
+import com.hoppers.GetIssueDetailQuery
+import com.hoppers.GetPullRequestDetailQuery
+import com.hoppers.ReopenIssueMutation
+import com.hoppers.ReopenPullRequestMutation
+import com.hoppers.type.IssueState
+import com.hoppers.type.PullRequestState
+import com.jk.gogit.extensions.formatDateRelativeToToday
+import com.jk.gogit.extensions.toDate
+import javax.inject.Inject
+
+interface IssuePrDetailDataSource {
+    suspend fun fetchDetail(
+        owner: String,
+        repo: String,
+        number: Int,
+        isPullRequest: Boolean,
+    ): IssuePrDetailUiModel
+
+    suspend fun addComment(
+        subjectId: String,
+        body: String,
+    ): IssuePrComment?
+
+    suspend fun setClosed(
+        subjectId: String,
+        isPullRequest: Boolean,
+        close: Boolean,
+    ): IssuePrStateUpdate
+}
+
+class IssuePrDetailExecutor
+    @Inject
+    constructor(
+        private val client: ApolloClient,
+    ) : IssuePrDetailDataSource {
+        override suspend fun fetchDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+            isPullRequest: Boolean,
+        ): IssuePrDetailUiModel =
+            if (isPullRequest) {
+                fetchPullRequestDetail(owner, repo, number)
+            } else {
+                fetchIssueDetail(owner, repo, number)
+            }
+
+        private suspend fun fetchIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): IssuePrDetailUiModel {
+            val response =
+                client
+                    .query(GetIssueDetailQuery(owner = owner, repoName = repo, number = number))
+                    .execute()
+            response.exception?.let { throw it }
+
+            val issue =
+                response.data?.repository?.issue
+                    ?: throw IllegalStateException("Issue #$number not found in $owner/$repo")
+
+            return IssuePrDetailUiModel(
+                id = issue.id,
+                number = issue.number,
+                title = issue.title,
+                body = issue.body,
+                state =
+                    when (issue.state) {
+                        IssueState.OPEN -> IssuePrState.OPEN
+                        else -> IssuePrState.CLOSED
+                    },
+                isPullRequest = false,
+                createdAt = formatTimestamp(issue.createdAt),
+                authorLogin = issue.author?.login.orEmpty(),
+                authorAvatarUrl =
+                    issue.author
+                        ?.avatarUrl
+                        ?.toString()
+                        .orEmpty(),
+                labels =
+                    issue.labels
+                        ?.nodes
+                        ?.mapNotNull { node ->
+                            node?.let { IssuePrLabel(name = it.name, colorHex = it.color) }
+                        }.orEmpty(),
+                comments =
+                    issue.comments.nodes
+                        ?.mapNotNull { node ->
+                            node?.let {
+                                IssuePrComment(
+                                    id = it.id,
+                                    body = it.body,
+                                    createdAt = formatTimestamp(it.createdAt),
+                                    authorLogin = it.author?.login.orEmpty(),
+                                    authorAvatarUrl =
+                                        it.author
+                                            ?.avatarUrl
+                                            ?.toString()
+                                            .orEmpty(),
+                                )
+                            }
+                        }.orEmpty(),
+                viewerCanClose = issue.viewerCanClose,
+                viewerCanReopen = issue.viewerCanReopen,
+            )
+        }
+
+        private suspend fun fetchPullRequestDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): IssuePrDetailUiModel {
+            val response =
+                client
+                    .query(GetPullRequestDetailQuery(owner = owner, repoName = repo, number = number))
+                    .execute()
+            response.exception?.let { throw it }
+
+            val pr =
+                response.data?.repository?.pullRequest
+                    ?: throw IllegalStateException("Pull request #$number not found in $owner/$repo")
+
+            return IssuePrDetailUiModel(
+                id = pr.id,
+                number = pr.number,
+                title = pr.title,
+                body = pr.body,
+                state =
+                    when (pr.state) {
+                        PullRequestState.OPEN -> IssuePrState.OPEN
+                        PullRequestState.MERGED -> IssuePrState.MERGED
+                        else -> IssuePrState.CLOSED
+                    },
+                isPullRequest = true,
+                createdAt = formatTimestamp(pr.createdAt),
+                authorLogin = pr.author?.login.orEmpty(),
+                authorAvatarUrl =
+                    pr.author
+                        ?.avatarUrl
+                        ?.toString()
+                        .orEmpty(),
+                labels =
+                    pr.labels
+                        ?.nodes
+                        ?.mapNotNull { node ->
+                            node?.let { IssuePrLabel(name = it.name, colorHex = it.color) }
+                        }.orEmpty(),
+                comments =
+                    pr.comments.nodes
+                        ?.mapNotNull { node ->
+                            node?.let {
+                                IssuePrComment(
+                                    id = it.id,
+                                    body = it.body,
+                                    createdAt = formatTimestamp(it.createdAt),
+                                    authorLogin = it.author?.login.orEmpty(),
+                                    authorAvatarUrl =
+                                        it.author
+                                            ?.avatarUrl
+                                            ?.toString()
+                                            .orEmpty(),
+                                )
+                            }
+                        }.orEmpty(),
+                viewerCanClose = pr.viewerCanClose,
+                viewerCanReopen = pr.viewerCanReopen,
+                baseRefName = pr.baseRefName,
+                headRefName = pr.headRefName,
+                additions = pr.additions,
+                deletions = pr.deletions,
+                changedFiles = pr.changedFiles,
+                mergedByLogin = pr.mergedBy?.login,
+                mergedAt = pr.mergedAt?.let { formatTimestamp(it) },
+            )
+        }
+
+        override suspend fun addComment(
+            subjectId: String,
+            body: String,
+        ): IssuePrComment? {
+            val response =
+                client
+                    .mutation(AddCommentMutation(subjectId = subjectId, body = body))
+                    .execute()
+            response.exception?.let { throw it }
+
+            return response.data
+                ?.addComment
+                ?.commentEdge
+                ?.node
+                ?.let { node ->
+                    IssuePrComment(
+                        id = node.id,
+                        body = node.body,
+                        createdAt = formatTimestamp(node.createdAt),
+                        authorLogin = node.author?.login.orEmpty(),
+                        authorAvatarUrl =
+                            node.author
+                                ?.avatarUrl
+                                ?.toString()
+                                .orEmpty(),
+                    )
+                }
+        }
+
+        override suspend fun setClosed(
+            subjectId: String,
+            isPullRequest: Boolean,
+            close: Boolean,
+        ): IssuePrStateUpdate =
+            if (isPullRequest) {
+                if (close) {
+                    val response =
+                        client
+                            .mutation(ClosePullRequestMutation(pullRequestId = subjectId))
+                            .execute()
+                    response.exception?.let { throw it }
+                    val pr =
+                        response.data?.closePullRequest?.pullRequest
+                            ?: throw IllegalStateException("Unable to close pull request")
+                    IssuePrStateUpdate(
+                        state = pr.state.toIssuePrState(),
+                        viewerCanClose = pr.viewerCanClose,
+                        viewerCanReopen = pr.viewerCanReopen,
+                    )
+                } else {
+                    val response =
+                        client
+                            .mutation(ReopenPullRequestMutation(pullRequestId = subjectId))
+                            .execute()
+                    response.exception?.let { throw it }
+                    val pr =
+                        response.data?.reopenPullRequest?.pullRequest
+                            ?: throw IllegalStateException("Unable to reopen pull request")
+                    IssuePrStateUpdate(
+                        state = pr.state.toIssuePrState(),
+                        viewerCanClose = pr.viewerCanClose,
+                        viewerCanReopen = pr.viewerCanReopen,
+                    )
+                }
+            } else {
+                if (close) {
+                    val response =
+                        client
+                            .mutation(CloseIssueMutation(issueId = subjectId))
+                            .execute()
+                    response.exception?.let { throw it }
+                    val issue =
+                        response.data?.closeIssue?.issue
+                            ?: throw IllegalStateException("Unable to close issue")
+                    IssuePrStateUpdate(
+                        state = issue.state.toIssuePrState(),
+                        viewerCanClose = issue.viewerCanClose,
+                        viewerCanReopen = issue.viewerCanReopen,
+                    )
+                } else {
+                    val response =
+                        client
+                            .mutation(ReopenIssueMutation(issueId = subjectId))
+                            .execute()
+                    response.exception?.let { throw it }
+                    val issue =
+                        response.data?.reopenIssue?.issue
+                            ?: throw IllegalStateException("Unable to reopen issue")
+                    IssuePrStateUpdate(
+                        state = issue.state.toIssuePrState(),
+                        viewerCanClose = issue.viewerCanClose,
+                        viewerCanReopen = issue.viewerCanReopen,
+                    )
+                }
+            }
+
+        private fun IssueState.toIssuePrState(): IssuePrState =
+            when (this) {
+                IssueState.OPEN -> IssuePrState.OPEN
+                else -> IssuePrState.CLOSED
+            }
+
+        private fun PullRequestState.toIssuePrState(): IssuePrState =
+            when (this) {
+                PullRequestState.OPEN -> IssuePrState.OPEN
+                PullRequestState.MERGED -> IssuePrState.MERGED
+                else -> IssuePrState.CLOSED
+            }
+
+        private fun formatTimestamp(raw: Any?): String {
+            val value = raw?.toString().orEmpty()
+            return runCatching {
+                value
+                    .toDate()
+                    .formatDateRelativeToToday()
+            }.getOrDefault(value)
+        }
+    }

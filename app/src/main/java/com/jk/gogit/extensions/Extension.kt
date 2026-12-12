@@ -1,8 +1,9 @@
 package com.jk.gogit.extensions
 
 import androidx.compose.ui.graphics.Color
-import com.apollographql.apollo3.exception.ApolloHttpException
-import com.apollographql.apollo3.exception.ApolloNetworkException
+import com.apollographql.apollo.exception.ApolloException
+import com.apollographql.apollo.exception.ApolloHttpException
+import com.apollographql.apollo.exception.ApolloNetworkException
 import org.joda.time.DateTime
 import java.net.UnknownHostException
 import java.time.LocalDate
@@ -58,10 +59,11 @@ fun Float.format(): String =
 
 fun String.toColor(): Color = Color(android.graphics.Color.parseColor(this))
 
-fun Throwable.printifyMessage(): String =
-    when (this) {
+fun Throwable.printifyMessage(): String {
+    val root = if (this is ApolloException && cause != null) cause else this
+    return when (root) {
         is ApolloHttpException ->
-            if (this.statusCode == 401) {
+            if (root.statusCode == 401) {
                 "Unauthorized access, Please login again"
             } else {
                 "Something went wrong, Pleas try again"
@@ -74,6 +76,7 @@ fun Throwable.printifyMessage(): String =
         is IllegalStateException -> "Access to this data is restricted by organization."
         else -> "Something went wrong, Pleas try again"
     }
+}
 /*return when {
     this >= 1000000 -> (this / 1000000).toDouble().roundToInt().toString() + "M"
     this >= 1000 -> (this / 1000).toDouble().roundToInt().toString() + "k"

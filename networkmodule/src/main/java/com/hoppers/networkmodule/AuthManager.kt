@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import androidx.core.content.edit
 
 object AuthManager {
 
@@ -39,11 +40,11 @@ object AuthManager {
     }
 
     fun saveAccessToken(token: String, avatarUrl: String, login: String) {
-        sharedPreferences.edit()
-            .putString("access_token", token)
-            .putString("avatarUrl", avatarUrl)
-            .putString("login", login)
-            .apply()
+        sharedPreferences.edit {
+            putString("access_token", token)
+                .putString("avatarUrl", avatarUrl)
+                .putString("login", login)
+        }
     }
 
     fun getAccessToken(): String? {

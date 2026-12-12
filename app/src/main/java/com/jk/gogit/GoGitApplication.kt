@@ -13,11 +13,14 @@ class GoGitApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val sharedPreferences = AuthManager.createEncryptedSharedPreferences(this)
-        AuthManager.initialize(sharedPreferences, onLogout = {
-            sharedPreferences.edit { clear() }
-            FirebaseAuth.getInstance().signOut()
-            showToast()
-        })
+        AuthManager.initialize(
+            sharedPreferences,
+            onLogout = {
+                sharedPreferences.edit { clear() }
+                FirebaseAuth.getInstance().signOut()
+                showToast()
+            },
+        )
         startKoin {
             androidLogger()
             androidContext(this@GoGitApplication)
