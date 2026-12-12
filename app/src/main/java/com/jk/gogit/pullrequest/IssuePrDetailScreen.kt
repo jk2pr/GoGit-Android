@@ -1,5 +1,8 @@
 package com.jk.gogit.pullrequest
 
+import android.app.Activity
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,9 +25,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +58,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.jk.gogit.R
@@ -78,6 +90,7 @@ import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
 import dev.jeziellago.compose.markdowntext.MarkdownText
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -98,6 +111,8 @@ fun IssuePrDetailScreen() {
     val detailState by viewModel.detailStateFlow.collectAsState()
     val actionState by viewModel.actionStateFlow.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var commentDraft by rememberSaveable { mutableStateOf("") }
     var wasSubmittingComment by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +201,25 @@ fun IssuePrDetailScreen() {
                     onSubmitComment = { viewModel.addComment(commentDraft) },
                     onToggleState = { viewModel.toggleState() },
                     onMergePullRequest = { method -> viewModel.mergePullRequest(method) },
+                    onCheckClick = { url ->
+                        val intent =
+                            Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                                if (context !is Activity) {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                        if (context.packageManager.resolveActivity(intent, 0) == null) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    GoGitSnackbarVisuals.Error(
+                                        "No web browser found. Please install a browser to open this link.",
+                                    ),
+                                )
+                            }
+                        } else {
+                            context.startActivity(intent)
+                        }
+                    },
                     onAuthorClick = { login ->
                         if (login.isNotBlank()) {
                             navController.currentBackStackEntry
@@ -209,6 +243,7 @@ private fun IssuePrDetailContent(
     onSubmitComment: () -> Unit,
     onToggleState: () -> Unit,
     onMergePullRequest: (PrMergeMethod) -> Unit,
+    onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
@@ -238,6 +273,7 @@ private fun IssuePrDetailContent(
                     isBusy = isBusy,
                     onToggleState = onToggleState,
                     onMergePullRequest = onMergePullRequest,
+                    onCheckClick = onCheckClick,
                     onAuthorClick = onAuthorClick,
                 )
             }
@@ -294,11 +330,16 @@ private fun IssuePrHeaderCard(
     isBusy: Boolean,
     onToggleState: () -> Unit,
     onMergePullRequest: (PrMergeMethod) -> Unit,
+    onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
     val canToggle =
         (detail.state == IssuePrState.OPEN && detail.viewerCanClose) ||
             (detail.state == IssuePrState.CLOSED && detail.viewerCanReopen)
+    val showChecksSection =
+        detail.isPullRequest &&
+            detail.checks != null &&
+            detail.checks.items.isNotEmpty()
     val showMergeSection =
         detail.isPullRequest &&
             detail.state == IssuePrState.OPEN &&
@@ -384,6 +425,15 @@ private fun IssuePrHeaderCard(
                 )
             }
 
+            if (showChecksSection) {
+                HorizontalDivider()
+                PullRequestChecksSection(
+                    prId = detail.id,
+                    checks = checkNotNull(detail.checks),
+                    onCheckClick = onCheckClick,
+                )
+            }
+
             if (showMergeSection) {
                 HorizontalDivider()
                 MergePullRequestSection(
@@ -425,6 +475,234 @@ private fun IssuePrHeaderCard(
         }
     }
 }
+
+@Composable
+private fun PullRequestChecksSection(
+    prId: String,
+    checks: PrChecksRollup,
+    onCheckClick: (String) -> Unit,
+    initialExpanded: Boolean = false,
+) {
+    var expanded by rememberSaveable(prId) { mutableStateOf(initialExpanded) }
+    val failedCount = checks.items.count { it.status == PrCheckStatus.FAILED }
+    val pendingCount = checks.items.count { it.status == PrCheckStatus.PENDING }
+    val passedCount = checks.items.count { it.status == PrCheckStatus.PASSED }
+    val neutralCount = checks.items.count { it.status == PrCheckStatus.NEUTRAL }
+
+    val summaryStatus =
+        when {
+            failedCount > 0 -> PrCheckStatus.FAILED
+            pendingCount > 0 -> PrCheckStatus.PENDING
+            checks.overallStatus == PrCheckStatus.PASSED || passedCount > 0 -> PrCheckStatus.PASSED
+            else -> checks.overallStatus
+        }
+
+    val titleText =
+        when {
+            failedCount > 0 ->
+                "$failedCount ${if (failedCount == 1) "check" else "checks"} failed"
+            pendingCount > 0 ->
+                "$pendingCount ${if (pendingCount == 1) "check" else "checks"} in progress"
+            summaryStatus == PrCheckStatus.PASSED ->
+                "All checks have passed (${checks.totalCount})"
+            else ->
+                "Checks (${checks.totalCount})"
+        }
+
+    val breakdownParts =
+        buildList {
+            if (failedCount > 0) add("$failedCount failed")
+            if (pendingCount > 0) add("$pendingCount pending")
+            if (passedCount > 0) add("$passedCount passed")
+            if (neutralCount > 0) add("$neutralCount skipped")
+            if (checks.totalCount > checks.items.size) {
+                add("showing ${checks.items.size} of ${checks.totalCount}")
+            }
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CheckStatusIcon(status = summaryStatus, modifier = Modifier.size(20.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (breakdownParts.isNotEmpty()) {
+                    Text(
+                        text = breakdownParts.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Icon(
+                imageVector =
+                    if (expanded) {
+                        Icons.Default.KeyboardArrowUp
+                    } else {
+                        Icons.Default.KeyboardArrowDown
+                    },
+                contentDescription = if (expanded) "Hide checks" else "Show checks",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    checks.items.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                        PullRequestCheckRow(
+                            item = item,
+                            onClick = {
+                                item.detailsUrl?.let(onCheckClick)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PullRequestCheckRow(
+    item: PrCheckItem,
+    onClick: () -> Unit,
+) {
+    val hasUrl = !item.detailsUrl.isNullOrBlank()
+    val subtitle =
+        listOfNotNull(
+            item.appName?.takeIf { it.isNotBlank() },
+            item.summary?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+            .ifBlank { item.status.toReadableLabel() }
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = hasUrl, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CheckStatusIcon(status = item.status, modifier = Modifier.size(18.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (item.isRequired) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(
+                            text = "Required",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (hasUrl) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = "Open check details",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckStatusIcon(
+    status: PrCheckStatus,
+    modifier: Modifier = Modifier,
+) {
+    val icon =
+        when (status) {
+            PrCheckStatus.PASSED -> Icons.Default.CheckCircle
+            PrCheckStatus.FAILED -> Icons.Default.Cancel
+            PrCheckStatus.PENDING -> Icons.Default.Schedule
+            PrCheckStatus.NEUTRAL -> Icons.Default.RemoveCircleOutline
+        }
+    val tint =
+        when (status) {
+            PrCheckStatus.PASSED -> GREEN_500
+            PrCheckStatus.FAILED -> Color(0xFFB3261E)
+            PrCheckStatus.PENDING -> Color(0xFFB06000)
+            PrCheckStatus.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val description =
+        when (status) {
+            PrCheckStatus.PASSED -> "Passed"
+            PrCheckStatus.FAILED -> "Failed"
+            PrCheckStatus.PENDING -> "In progress"
+            PrCheckStatus.NEUTRAL -> "Skipped"
+        }
+
+    Icon(
+        imageVector = icon,
+        contentDescription = description,
+        tint = tint,
+        modifier = modifier,
+    )
+}
+
+private fun PrCheckStatus.toReadableLabel(): String =
+    when (this) {
+        PrCheckStatus.PASSED -> "Passed"
+        PrCheckStatus.FAILED -> "Failed"
+        PrCheckStatus.PENDING -> "In progress"
+        PrCheckStatus.NEUTRAL -> "Skipped"
+    }
 
 @Composable
 private fun MergePullRequestSection(
@@ -878,6 +1156,38 @@ private fun IssuePrDetailContentPreview() {
                             PrMergeMethod.SQUASH,
                             PrMergeMethod.REBASE,
                         ),
+                    checks =
+                        PrChecksRollup(
+                            overallStatus = PrCheckStatus.PASSED,
+                            totalCount = 3,
+                            items =
+                                listOf(
+                                    PrCheckItem(
+                                        name = "Android CI / test",
+                                        status = PrCheckStatus.PASSED,
+                                        appName = "GitHub Actions",
+                                        summary = "All unit tests passed",
+                                        detailsUrl = "https://github.com/octocat/hello-world/actions/runs/1",
+                                        isRequired = true,
+                                    ),
+                                    PrCheckItem(
+                                        name = "GitGuardian Security Checks",
+                                        status = PrCheckStatus.PASSED,
+                                        appName = "GitGuardian",
+                                        summary = "No secrets detected",
+                                        detailsUrl = "https://dashboard.gitguardian.com",
+                                        isRequired = false,
+                                    ),
+                                    PrCheckItem(
+                                        name = "ktlintCheck",
+                                        status = PrCheckStatus.PASSED,
+                                        appName = "GitHub Actions",
+                                        summary = "Passed",
+                                        detailsUrl = "https://github.com/octocat/hello-world/actions/runs/2",
+                                        isRequired = false,
+                                    ),
+                                ),
+                        ),
                 ),
             actionState = IssuePrActionState.Idle,
             commentDraft = "",
@@ -885,7 +1195,62 @@ private fun IssuePrDetailContentPreview() {
             onSubmitComment = {},
             onToggleState = {},
             onMergePullRequest = {},
+            onCheckClick = {},
             onAuthorClick = {},
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PullRequestChecksExpandedPreview() {
+    GoGitTheme {
+        Surface(modifier = Modifier.padding(16.dp)) {
+            PullRequestChecksSection(
+                prId = "preview-pr",
+                initialExpanded = true,
+                checks =
+                    PrChecksRollup(
+                        overallStatus = PrCheckStatus.FAILED,
+                        totalCount = 4,
+                        items =
+                            listOf(
+                                PrCheckItem(
+                                    name = "Android CI / ktlintCheck",
+                                    status = PrCheckStatus.FAILED,
+                                    appName = "GitHub Actions",
+                                    summary = "2 formatting violations",
+                                    detailsUrl = "https://github.com/octocat/hello-world/actions/runs/1",
+                                    isRequired = true,
+                                ),
+                                PrCheckItem(
+                                    name = "assembleDebug",
+                                    status = PrCheckStatus.PENDING,
+                                    appName = "GitHub Actions",
+                                    summary = "Running build...",
+                                    detailsUrl = "https://github.com/octocat/hello-world/actions/runs/2",
+                                    isRequired = false,
+                                ),
+                                PrCheckItem(
+                                    name = "GitGuardian Security Checks",
+                                    status = PrCheckStatus.PASSED,
+                                    appName = "GitGuardian",
+                                    summary = "No secrets detected",
+                                    detailsUrl = "https://dashboard.gitguardian.com",
+                                    isRequired = true,
+                                ),
+                                PrCheckItem(
+                                    name = "Codecov",
+                                    status = PrCheckStatus.NEUTRAL,
+                                    appName = "Codecov",
+                                    summary = "Skipped",
+                                    detailsUrl = null,
+                                    isRequired = false,
+                                ),
+                            ),
+                    ),
+                onCheckClick = {},
+            )
+        }
     }
 }
