@@ -7,5 +7,7 @@ class NavigationArgs {
         const val FILTER: String = "filter"
         const val FILE_CONTENT: String = "file_content"
         const val FILE_NAME: String = "file_name"
+        const val ISSUE_NUMBER: String = "issue_number"
+        const val IS_PULL_REQUEST: String = "is_pull_request"
     }
 }

@@ -28,6 +28,7 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.NavigationArgs
 
 val GREEN_500 = "#1B5E20".toColor()
 val MAGENTA_500 = "#8250F4".toColor()
@@ -35,13 +36,15 @@ val MAGENTA_500 = "#8250F4".toColor()
 @Composable
 fun PullRequestListScreen() {
     val localNavyController = LocalNavController.current
+    val previousSavedState = localNavyController.previousBackStackEntry?.savedStateHandle
     val items =
-        localNavyController.previousBackStackEntry?.savedStateHandle?.get<Any>(
+        previousSavedState?.get<Any>(
             AppScreens.PULLREQUESTS.route,
-        )!!
-    items as List<*>
+        ) as? List<*> ?: emptyList<Any>()
+    val owner = previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
+    val repoName = previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
     val tt =
-        when (items.first()) {
+        when (items.firstOrNull()) {
             null -> "PullRequest"
             is GetRepoDetailsQuery.Pr -> "PullRequest"
             else -> "Issues"
@@ -69,6 +72,7 @@ fun PullRequestListScreen() {
                     val createdAt: String
                     val authorLogin: String
                     val state: String
+                    val isPullRequest = it is GetRepoDetailsQuery.Pr
                     if (it is GetRepoDetailsQuery.Pr) {
                         title = it.title
                         body = it.body
@@ -96,7 +100,7 @@ fun PullRequestListScreen() {
 
                     val imageVector =
                         ImageVector.vectorResource(
-                            if (it is GetRepoDetailsQuery.Pr) {
+                            if (isPullRequest) {
                                 // Handle PR
                                 when (state) {
                                     "OPEN" -> R.drawable.git_pull_request_merge
@@ -112,7 +116,7 @@ fun PullRequestListScreen() {
                             },
                         )
                     val tint =
-                        if (it is GetRepoDetailsQuery.Pr) {
+                        if (isPullRequest) {
                             when (state) {
                                 "OPEN" -> GREEN_500
                                 "MERGED" -> MAGENTA_500
@@ -130,6 +134,19 @@ fun PullRequestListScreen() {
                         message = "$state $message",
                         tint = tint,
                         imageVector = imageVector,
+                        onClick = {
+                            if (owner.isNotBlank() && repoName.isNotBlank()) {
+                                localNavyController.currentBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.let { handle ->
+                                        handle[NavigationArgs.USER_NAME] = owner
+                                        handle[NavigationArgs.REPO_NAME] = repoName
+                                        handle[NavigationArgs.ISSUE_NUMBER] = number
+                                        handle[NavigationArgs.IS_PULL_REQUEST] = isPullRequest
+                                    }
+                                localNavyController.navigate(AppScreens.ISSUEPRDETAIL.route)
+                            }
+                        },
                     )
                 }
             }
@@ -144,18 +161,14 @@ fun PullRequestItem(
     message: String,
     tint: Color,
     imageVector: ImageVector,
+    onClick: () -> Unit = {},
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clickable {
-                    //   navController.currentBackStackEntry
-                    //    ?.savedStateHandle
-                    //    ?.set(AppScreens.USERPROFILE.route, node.author)
-                    // navController.navigate(AppScreens.USERPROFILE.route)
-                },
+                .clickable(onClick = onClick)
+                .padding(vertical = 8.dp),
     ) {
         Icon(
             imageVector = imageVector,

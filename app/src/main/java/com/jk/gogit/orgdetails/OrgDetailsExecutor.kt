@@ -1,6 +1,6 @@
 package com.jk.gogit.orgdetails
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetOrgPinnedItemsQuery
 import com.hoppers.GetOrgPopularReposQuery
 import com.hoppers.GetOrganizationDetailQuery
@@ -22,6 +22,7 @@ class OrgDetailsExecutor
          */
         suspend fun execute(login: String): OverViewTabData {
             val userResponse = client.query(GetOrganizationDetailQuery(login)).execute()
+            userResponse.exception?.let { throw it }
             val org =
                 userResponse.data?.organization ?: throw IllegalStateException(
                     "It seems that the organization $login has enabled OAuth App access restrictions, meaning that data access to third-parties is limited.",

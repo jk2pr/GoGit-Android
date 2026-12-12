@@ -1,0 +1,10 @@
+mutation closePullRequest($pullRequestId: ID!) {
+    closePullRequest(input: { pullRequestId: $pullRequestId }) {
+        pullRequest {
+            id
+            state
+            viewerCanClose
+            viewerCanReopen
+        }
+    }
+}

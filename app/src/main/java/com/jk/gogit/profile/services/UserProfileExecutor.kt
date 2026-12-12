@@ -1,7 +1,7 @@
 package com.jk.gogit.profile.services
 
 import android.util.Log
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.FollowUserMutation
 import com.hoppers.GetUserPinnedItemsQuery
 import com.hoppers.GetUserPopularReposQuery
@@ -25,6 +25,7 @@ class UserProfileExecutor
          */
         suspend fun execute(login: String): OverViewTabData {
             val userResponse = client.query(GetUserQuery(login)).execute()
+            userResponse.exception?.let { throw it }
             Log.d("execute:", "${userResponse.extensions.keys}")
             val user =
                 userResponse.data?.user ?: throw IllegalStateException(

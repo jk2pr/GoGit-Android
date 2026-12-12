@@ -1,6 +1,6 @@
 package com.jk.gogit.search
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.SearchThingsQuery
 import com.hoppers.type.SearchType
 import com.jk.gogit.extensions.formatDateRelativeToToday
@@ -17,6 +17,7 @@ class SearchExecutor
             type: SearchType,
         ): List<Any?> {
             val response = client.query(SearchThingsQuery(queryString = user, type = type)).execute()
+            response.exception?.let { throw it }
             val nodes = response.data?.search?.nodes ?: emptyList()
 
             return nodes.mapNotNull { node ->

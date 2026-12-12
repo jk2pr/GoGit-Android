@@ -161,8 +161,11 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
             if (repo.issues.allIssues.isNullOrEmpty()) {
                 return@InfoRow
             }
-            savedStateHandle
-                ?.set(AppScreens.PULLREQUESTS.route, repo.issues.allIssues)
+            savedStateHandle?.let {
+                it[AppScreens.PULLREQUESTS.route] = repo.issues.allIssues
+                it[NavigationArgs.USER_NAME] = repo.owner.login
+                it[NavigationArgs.REPO_NAME] = repo.name
+            }
             localNavController.navigate(AppScreens.PULLREQUESTS.route)
         }
 
@@ -174,8 +177,11 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
             if (repo.pullRequests.pr.isNullOrEmpty()) {
                 return@InfoRow
             }
-            savedStateHandle
-                ?.set(AppScreens.PULLREQUESTS.route, repo.pullRequests.pr)
+            savedStateHandle?.let {
+                it[AppScreens.PULLREQUESTS.route] = repo.pullRequests.pr
+                it[NavigationArgs.USER_NAME] = repo.owner.login
+                it[NavigationArgs.REPO_NAME] = repo.name
+            }
             localNavController.navigate(AppScreens.PULLREQUESTS.route)
         }
         InfoRow(

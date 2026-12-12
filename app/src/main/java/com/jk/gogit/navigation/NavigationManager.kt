@@ -13,6 +13,7 @@ import com.jk.gogit.login.screen.LoginScreen
 import com.jk.gogit.organisation.OrgListScreen
 import com.jk.gogit.orgdetails.OrgDetailsScreen
 import com.jk.gogit.profile.UserProfileScreen
+import com.jk.gogit.pullrequest.IssuePrDetailScreen
 import com.jk.gogit.pullrequest.PullRequestListScreen
 import com.jk.gogit.repos.RepositoryListScreen
 import com.jk.gogit.repositorydetails.RepoDetailScreen
@@ -70,6 +71,9 @@ fun Start() {
         }
         composable(route = AppScreens.FILECONTENT.route) {
             FileContentScreen()
+        }
+        composable(route = AppScreens.ISSUEPRDETAIL.route) {
+            IssuePrDetailScreen()
         }
     }
 }

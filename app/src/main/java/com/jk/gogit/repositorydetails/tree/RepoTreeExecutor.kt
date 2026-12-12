@@ -1,6 +1,6 @@
 package com.jk.gogit.repositorydetails.tree
 
-import com.apollographql.apollo3.ApolloClient
+import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetRepositoryTreeQuery
 import javax.inject.Inject
 
@@ -14,11 +14,13 @@ class RepoTreeExecutor
             repo: String,
             path: String,
         ): List<GetRepositoryTreeQuery.Entry> {
-            val r =
+            val treeResponse =
                 client
                     .query(GetRepositoryTreeQuery(owner = user, repo = repo, ref = path))
                     .execute()
-                    .data!!
+            treeResponse.exception?.let { throw it }
+            val r =
+                treeResponse.data!!
                     .repository
                     ?.`object`
                     ?.onTree
