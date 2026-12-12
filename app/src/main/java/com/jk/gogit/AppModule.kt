@@ -14,6 +14,9 @@ import com.jk.gogit.profile.services.UserProfileExecutor
 import com.jk.gogit.pullrequest.IssuePrDetailDataSource
 import com.jk.gogit.pullrequest.IssuePrDetailExecutor
 import com.jk.gogit.pullrequest.IssuePrDetailViewModel
+import com.jk.gogit.pullrequest.PrChangedFilesDataSource
+import com.jk.gogit.pullrequest.PrChangedFilesExecutor
+import com.jk.gogit.pullrequest.PrChangedFilesViewModel
 import com.jk.gogit.repos.RepoListViewModel
 import com.jk.gogit.repos.services.RepoExecutor
 import com.jk.gogit.repositorydetails.RepoDetailExecutor
@@ -45,6 +48,7 @@ val appModule =
         single<OrgDetailsExecutor> { OrgDetailsExecutor(get()) }
         single<CommitListExecutor> { CommitListExecutor(get()) }
         single<IssuePrDetailDataSource> { IssuePrDetailExecutor(get()) }
+        single<PrChangedFilesDataSource> { PrChangedFilesExecutor(get()) }
         viewModel { _ -> AuthViewModel() }
         viewModel { params -> FeedViewModel(feedExecutor = get(), dispatchers = get(), login = params.get()) }
         viewModel { params -> UserProfileViewModel(userProfileExecutor = get(), dispatchers = get(), login = params.get()) }
@@ -106,6 +110,15 @@ val appModule =
                 repo = params.get(),
                 number = params.get(),
                 isPullRequest = params.get(),
+            )
+        }
+        viewModel { params ->
+            PrChangedFilesViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                owner = params.get(),
+                repo = params.get(),
+                number = params.get(),
             )
         }
     }

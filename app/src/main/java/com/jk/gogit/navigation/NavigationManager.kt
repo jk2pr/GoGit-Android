@@ -14,6 +14,7 @@ import com.jk.gogit.organisation.OrgListScreen
 import com.jk.gogit.orgdetails.OrgDetailsScreen
 import com.jk.gogit.profile.UserProfileScreen
 import com.jk.gogit.pullrequest.IssuePrDetailScreen
+import com.jk.gogit.pullrequest.PrChangedFilesScreen
 import com.jk.gogit.pullrequest.PullRequestListScreen
 import com.jk.gogit.repos.RepositoryListScreen
 import com.jk.gogit.repositorydetails.RepoDetailScreen
@@ -74,6 +75,9 @@ fun Start() {
         }
         composable(route = AppScreens.ISSUEPRDETAIL.route) {
             IssuePrDetailScreen()
+        }
+        composable(route = AppScreens.PRCHANGEDFILES.route) {
+            PrChangedFilesScreen()
         }
     }
 }
