@@ -21,6 +21,28 @@ enum class PrMergeableState {
     UNKNOWN,
 }
 
+enum class PrCheckStatus {
+    FAILED,
+    PENDING,
+    PASSED,
+    NEUTRAL,
+}
+
+data class PrCheckItem(
+    val name: String,
+    val status: PrCheckStatus,
+    val appName: String? = null,
+    val summary: String? = null,
+    val detailsUrl: String? = null,
+    val isRequired: Boolean = false,
+)
+
+data class PrChecksRollup(
+    val overallStatus: PrCheckStatus,
+    val totalCount: Int,
+    val items: List<PrCheckItem>,
+)
+
 data class IssuePrLabel(
     val name: String,
     val colorHex: String,
@@ -59,6 +81,7 @@ data class IssuePrDetailUiModel(
     val mergeable: PrMergeableState = PrMergeableState.UNKNOWN,
     val viewerCanMerge: Boolean = false,
     val allowedMergeMethods: List<PrMergeMethod> = emptyList(),
+    val checks: PrChecksRollup? = null,
 )
 
 data class IssuePrStateUpdate(

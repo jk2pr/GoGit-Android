@@ -46,6 +46,41 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     }
                 }
             }
+            commits(last: 1) {
+                nodes {
+                    commit {
+                        statusCheckRollup {
+                            state
+                            contexts(first: 30) {
+                                totalCount
+                                nodes {
+                                    ... on CheckRun {
+                                        name
+                                        title
+                                        status
+                                        conclusion
+                                        detailsUrl
+                                        permalink
+                                        isRequired(pullRequestNumber: $number)
+                                        checkSuite {
+                                            app {
+                                                name
+                                            }
+                                        }
+                                    }
+                                    ... on StatusContext {
+                                        context
+                                        state
+                                        description
+                                        targetUrl
+                                        isRequired(pullRequestNumber: $number)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

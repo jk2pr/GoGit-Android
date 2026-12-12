@@ -9,11 +9,14 @@ import com.hoppers.GetPullRequestDetailQuery
 import com.hoppers.MergePullRequestMutation
 import com.hoppers.ReopenIssueMutation
 import com.hoppers.ReopenPullRequestMutation
+import com.hoppers.type.CheckConclusionState
+import com.hoppers.type.CheckStatusState
 import com.hoppers.type.IssueState
 import com.hoppers.type.MergeableState
 import com.hoppers.type.PullRequestMergeMethod
 import com.hoppers.type.PullRequestState
 import com.hoppers.type.RepositoryPermission
+import com.hoppers.type.StatusState
 import com.jk.gogit.extensions.GitHubApiException
 import com.jk.gogit.extensions.formatDateRelativeToToday
 import com.jk.gogit.extensions.toDate
@@ -207,6 +210,12 @@ class IssuePrDetailExecutor
                     },
                 viewerCanMerge = canWrite,
                 allowedMergeMethods = allowedMethods,
+                checks =
+                    pr.commits.nodes
+                        ?.firstOrNull()
+                        ?.commit
+                        ?.statusCheckRollup
+                        ?.toPrChecksRollup(),
             )
         }
 
@@ -370,4 +379,74 @@ class IssuePrDetailExecutor
                     .formatDateRelativeToToday()
             }.getOrDefault(value)
         }
+    }
+
+internal fun GetPullRequestDetailQuery.StatusCheckRollup.toPrChecksRollup(): PrChecksRollup? {
+    val mappedItems =
+        contexts.nodes
+            ?.mapNotNull { node ->
+                node?.onCheckRun?.let { checkRun ->
+                    PrCheckItem(
+                        name = checkRun.name,
+                        status = checkRun.toPrCheckStatus(),
+                        appName = checkRun.checkSuite.app?.name,
+                        summary = checkRun.title?.takeIf { it.isNotBlank() },
+                        detailsUrl = (checkRun.detailsUrl ?: checkRun.permalink).toString(),
+                        isRequired = checkRun.isRequired,
+                    )
+                } ?: node?.onStatusContext?.let { statusContext ->
+                    PrCheckItem(
+                        name = statusContext.context,
+                        status = statusContext.state.toPrCheckStatus(),
+                        summary = statusContext.description?.takeIf { it.isNotBlank() },
+                        detailsUrl = statusContext.targetUrl?.toString(),
+                        isRequired = statusContext.isRequired,
+                    )
+                }
+            }.orEmpty()
+            .sortedBy { it.status.ordinal }
+
+    if (mappedItems.isEmpty()) return null
+
+    return PrChecksRollup(
+        overallStatus = state.toPrCheckStatus(),
+        totalCount = contexts.totalCount.coerceAtLeast(mappedItems.size),
+        items = mappedItems,
+    )
+}
+
+private fun GetPullRequestDetailQuery.OnCheckRun.toPrCheckStatus(): PrCheckStatus =
+    if (status != CheckStatusState.COMPLETED) {
+        PrCheckStatus.PENDING
+    } else {
+        when (conclusion) {
+            CheckConclusionState.SUCCESS -> PrCheckStatus.PASSED
+            CheckConclusionState.NEUTRAL,
+            CheckConclusionState.SKIPPED,
+            -> PrCheckStatus.NEUTRAL
+
+            CheckConclusionState.FAILURE,
+            CheckConclusionState.TIMED_OUT,
+            CheckConclusionState.CANCELLED,
+            CheckConclusionState.ACTION_REQUIRED,
+            CheckConclusionState.STARTUP_FAILURE,
+            CheckConclusionState.STALE,
+            -> PrCheckStatus.FAILED
+
+            else -> PrCheckStatus.NEUTRAL
+        }
+    }
+
+private fun StatusState.toPrCheckStatus(): PrCheckStatus =
+    when (this) {
+        StatusState.SUCCESS -> PrCheckStatus.PASSED
+        StatusState.PENDING,
+        StatusState.EXPECTED,
+        -> PrCheckStatus.PENDING
+
+        StatusState.FAILURE,
+        StatusState.ERROR,
+        -> PrCheckStatus.FAILED
+
+        else -> PrCheckStatus.NEUTRAL
     }

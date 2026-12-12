@@ -1,5 +1,9 @@
 package com.jk.gogit.pullrequest
 
+import com.hoppers.GetPullRequestDetailQuery
+import com.hoppers.type.CheckConclusionState
+import com.hoppers.type.CheckStatusState
+import com.hoppers.type.StatusState
 import com.jk.gogit.DispatcherProvider
 import com.jk.gogit.UiState
 import com.jk.gogit.extensions.GitHubApiException
@@ -287,6 +291,175 @@ class IssuePrDetailViewModelTest {
             )
         }
 
+    @Test
+    fun `PR checks rollup is exposed on load and preserved across comment and merge`() =
+        runTest(testDispatcher) {
+            val expectedChecks =
+                PrChecksRollup(
+                    overallStatus = PrCheckStatus.PASSED,
+                    totalCount = 2,
+                    items =
+                        listOf(
+                            PrCheckItem(
+                                name = "Android CI",
+                                status = PrCheckStatus.PASSED,
+                                appName = "GitHub Actions",
+                                summary = "All tests passed",
+                                detailsUrl = "https://github.com/octocat/hello-world/actions/runs/1",
+                                isRequired = true,
+                            ),
+                            PrCheckItem(
+                                name = "GitGuardian Security Checks",
+                                status = PrCheckStatus.PASSED,
+                                appName = "GitGuardian",
+                                summary = "No secrets detected",
+                                detailsUrl = "https://dashboard.gitguardian.com",
+                                isRequired = false,
+                            ),
+                        ),
+                )
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    checks = expectedChecks
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 15,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            val loaded = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(expectedChecks, loaded.checks)
+
+            viewModel.addComment("Checks look green!")
+            advanceUntilIdle()
+            viewModel.mergePullRequest(PrMergeMethod.SQUASH)
+            advanceUntilIdle()
+
+            val merged = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(IssuePrState.MERGED, merged.state)
+            assertEquals(expectedChecks, merged.checks)
+        }
+
+    @Test
+    fun `toPrChecksRollup maps CheckRun and StatusContext states and sorts failures first`() {
+        val rollup =
+            GetPullRequestDetailQuery.StatusCheckRollup(
+                state = StatusState.FAILURE,
+                contexts =
+                    GetPullRequestDetailQuery.Contexts(
+                        totalCount = 4,
+                        nodes =
+                            listOf(
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "CheckRun",
+                                    onCheckRun =
+                                        GetPullRequestDetailQuery.OnCheckRun(
+                                            name = "Android CI",
+                                            title = "Passed",
+                                            status = CheckStatusState.COMPLETED,
+                                            conclusion = CheckConclusionState.SUCCESS,
+                                            detailsUrl = null,
+                                            permalink = "https://github.com/org/repo/runs/1",
+                                            isRequired = true,
+                                            checkSuite =
+                                                GetPullRequestDetailQuery.CheckSuite(
+                                                    app = GetPullRequestDetailQuery.App(name = "GitHub Actions"),
+                                                ),
+                                        ),
+                                    onStatusContext = null,
+                                ),
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "CheckRun",
+                                    onCheckRun =
+                                        GetPullRequestDetailQuery.OnCheckRun(
+                                            name = "build",
+                                            title = "Running",
+                                            status = CheckStatusState.IN_PROGRESS,
+                                            conclusion = null,
+                                            detailsUrl = "https://github.com/org/repo/runs/2",
+                                            permalink = "https://github.com/org/repo/runs/2",
+                                            isRequired = false,
+                                            checkSuite =
+                                                GetPullRequestDetailQuery.CheckSuite(
+                                                    app = GetPullRequestDetailQuery.App(name = "GitHub Actions"),
+                                                ),
+                                        ),
+                                    onStatusContext = null,
+                                ),
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "StatusContext",
+                                    onCheckRun = null,
+                                    onStatusContext =
+                                        GetPullRequestDetailQuery.OnStatusContext(
+                                            context = "ci/legacy-lint",
+                                            state = StatusState.FAILURE,
+                                            description = "Lint failed",
+                                            targetUrl = "https://ci.example.com/123",
+                                            isRequired = true,
+                                        ),
+                                ),
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "CheckRun",
+                                    onCheckRun =
+                                        GetPullRequestDetailQuery.OnCheckRun(
+                                            name = "GitGuardian",
+                                            title = null,
+                                            status = CheckStatusState.COMPLETED,
+                                            conclusion = CheckConclusionState.SKIPPED,
+                                            detailsUrl = "https://dashboard.gitguardian.com/1",
+                                            permalink = "https://github.com/org/repo/runs/3",
+                                            isRequired = false,
+                                            checkSuite =
+                                                GetPullRequestDetailQuery.CheckSuite(
+                                                    app = GetPullRequestDetailQuery.App(name = "GitGuardian"),
+                                                ),
+                                        ),
+                                    onStatusContext = null,
+                                ),
+                            ),
+                    ),
+            )
+
+        val mapped = rollup.toPrChecksRollup()!!
+        assertEquals(PrCheckStatus.FAILED, mapped.overallStatus)
+        assertEquals(4, mapped.totalCount)
+        assertEquals(
+            listOf(
+                PrCheckStatus.FAILED,
+                PrCheckStatus.PENDING,
+                PrCheckStatus.PASSED,
+                PrCheckStatus.NEUTRAL,
+            ),
+            mapped.items.map { it.status },
+        )
+        assertEquals("ci/legacy-lint", mapped.items[0].name)
+        assertEquals(true, mapped.items[0].isRequired)
+        assertEquals("https://ci.example.com/123", mapped.items[0].detailsUrl)
+        assertEquals("https://github.com/org/repo/runs/1", mapped.items[2].detailsUrl)
+        assertEquals("GitHub Actions", mapped.items[2].appName)
+    }
+
+    @Test
+    fun `toPrChecksRollup returns null when no check nodes exist`() {
+        val emptyRollup =
+            GetPullRequestDetailQuery.StatusCheckRollup(
+                state = StatusState.SUCCESS,
+                contexts =
+                    GetPullRequestDetailQuery.Contexts(
+                        totalCount = 0,
+                        nodes = emptyList(),
+                    ),
+            )
+
+        assertNull(emptyRollup.toPrChecksRollup())
+    }
+
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
         var fetchError: Throwable? = null
         var commentError: Throwable? = null
@@ -295,6 +468,7 @@ class IssuePrDetailViewModelTest {
         var mergeable: PrMergeableState = PrMergeableState.MERGEABLE
         var allowedMergeMethods: List<PrMergeMethod> =
             listOf(PrMergeMethod.MERGE, PrMergeMethod.SQUASH, PrMergeMethod.REBASE)
+        var checks: PrChecksRollup? = null
         var lastMergeMethod: PrMergeMethod? = null
         val addedComments = mutableListOf<String>()
 
@@ -323,6 +497,7 @@ class IssuePrDetailViewModelTest {
                 mergeable = mergeable,
                 viewerCanMerge = true,
                 allowedMergeMethods = allowedMergeMethods,
+                checks = checks,
             )
         }
 
