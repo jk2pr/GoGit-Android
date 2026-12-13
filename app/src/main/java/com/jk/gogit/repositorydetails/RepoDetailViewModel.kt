@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RepoDetailViewModel(
     private val repoDetailExecutor: RepoDetailExecutor,
@@ -26,8 +27,12 @@ class RepoDetailViewModel(
         setState(MainState.FeedEvent)
     }
 
-    private fun setState(mainState: MainState) =
-        viewModelScope.launch {
+    fun refresh() {
+        setState(MainState.RefreshEvent)
+    }
+
+    private fun setState(mainState: MainState) {
+        viewModelScope.launch(dispatchers.main) {
             when (mainState) {
                 is MainState.FeedEvent -> {
                     flow {
@@ -51,9 +56,27 @@ class RepoDetailViewModel(
                 }
 
                 is MainState.RefreshEvent -> {
+                    if (_userListStateFlow.value !is UiState.Content<*>) {
+                        setState(MainState.FeedEvent)
+                        return@launch
+                    }
+                    runCatching {
+                        withContext(dispatchers.io) {
+                            repoDetailExecutor.execute(
+                                page = 1,
+                                perPage = 10,
+                                user = login,
+                                repo = repo,
+                                path = path,
+                            )
+                        }
+                    }.onSuccess { result ->
+                        _userListStateFlow.value = UiState.Content(result)
+                    }
                 }
             }
         }
+    }
 
     sealed class MainState {
         object FeedEvent : MainState()

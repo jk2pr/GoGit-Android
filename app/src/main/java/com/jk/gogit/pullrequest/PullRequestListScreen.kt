@@ -1,6 +1,8 @@
 package com.jk.gogit.pullrequest
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,148 +12,250 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.hoppers.GetRepoDetailsQuery
 import com.jk.gogit.R
+import com.jk.gogit.UiState
+import com.jk.gogit.components.DropdownMenuItemContent
+import com.jk.gogit.components.GoGitSnackbarVisuals
+import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
+import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.ui.theme.GoGitTheme
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 val GREEN_500 = "#1B5E20".toColor()
 val MAGENTA_500 = "#8250F4".toColor()
 
 @Composable
 fun PullRequestListScreen() {
-    val localNavyController = LocalNavController.current
-    val previousSavedState = localNavyController.previousBackStackEntry?.savedStateHandle
-    val items =
-        previousSavedState?.get<Any>(
-            AppScreens.PULLREQUESTS.route,
-        ) as? List<*> ?: emptyList<Any>()
+    val navController = LocalNavController.current
+    val previousSavedState = navController.previousBackStackEntry?.savedStateHandle
+    val currentSavedState = navController.currentBackStackEntry?.savedStateHandle
     val owner = previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
     val repoName = previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-    val tt =
-        when (items.firstOrNull()) {
-            null -> "PullRequest"
-            is GetRepoDetailsQuery.Pr -> "PullRequest"
-            else -> "Issues"
+    val isPullRequest = previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: true
+
+    val viewModel =
+        koinViewModel<PullRequestListViewModel>(
+            parameters = { parametersOf(owner, repoName, isPullRequest) },
+        )
+
+    val listState by viewModel.listStateFlow.collectAsState()
+    val isRefreshing by viewModel.isRefreshingFlow.collectAsState()
+    val refreshError by viewModel.refreshErrorFlow.collectAsState()
+    val snackbarHostState = LocalSnackBarHostState.current
+
+    val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
+    val needsRefresh by (
+        needsRefreshFlow?.collectAsState() ?: androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
         }
-    Page(title = { Text(tt) }) {
-        if (items.isEmpty()) {
-            Text("No $tt found")
-            return@Page
+    )
+
+    LaunchedEffect(needsRefresh) {
+        if (needsRefresh) {
+            currentSavedState?.set(NavigationArgs.NEEDS_REFRESH, false)
+            previousSavedState?.set(NavigationArgs.NEEDS_REFRESH, true)
+            viewModel.refresh()
         }
-        LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-        ) {
-            items(items.size) { index ->
-                if (index > 0) {
-                    // Add a line as a separator
-                    HorizontalDivider()
-                }
-                items[index]?.let {
-                    val title: String
-                    val body: String
-                    val number: Int
-                    val createdAt: String
-                    val authorLogin: String
-                    val state: String
-                    val isPullRequest = it is GetRepoDetailsQuery.Pr
-                    if (it is GetRepoDetailsQuery.Pr) {
-                        title = it.title
-                        body = it.body
-                        number = it.number
-                        createdAt = it.createdAt.toString()
-                        authorLogin = it.author?.login.orEmpty()
-                        state = it.state.rawValue
-                    } else {
-                        it as GetRepoDetailsQuery.AllIssue
-                        title = it.title
-                        body = it.body
-                        number = it.number
-                        createdAt = it.createdAt.toString()
-                        authorLogin = it.author?.login.orEmpty()
-                        state = it.state.rawValue
-                    }
+    }
 
-                    val message =
-                        when (state) {
-                            "OPEN" -> "#$number opened on $createdAt by $authorLogin"
-                            "CLOSED" -> "#$number was closed by $authorLogin on $createdAt"
-                            "MERGED" -> "#$number by $authorLogin was merged on $createdAt"
-                            else -> ""
-                        }
+    LaunchedEffect(refreshError) {
+        val message = refreshError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(message))
+        viewModel.clearRefreshError()
+    }
 
-                    val imageVector =
-                        ImageVector.vectorResource(
-                            if (isPullRequest) {
-                                // Handle PR
-                                when (state) {
-                                    "OPEN" -> R.drawable.git_pull_request_merge
-                                    "CLOSED" -> R.drawable.git_pull_request_closed_svgrepo_com
-                                    else -> R.drawable.git_pull_request_svgrepo_com
-                                }
-                            } else {
-                                if (state == "OPEN") {
-                                    R.drawable.issue_opened_16
-                                } else {
-                                    R.drawable.issue_closed_svgrepo_com
-                                }
-                            },
-                        )
-                    val tint =
-                        if (isPullRequest) {
-                            when (state) {
-                                "OPEN" -> GREEN_500
-                                "MERGED" -> MAGENTA_500
-                                else -> Color.Red
-                            }
-                        } else if (state == "OPEN") {
-                            MAGENTA_500
-                        } else {
-                            GREEN_500
-                        }
+    val titleLabel = if (isPullRequest) "Pull Requests" else "Issues"
 
-                    PullRequestItem(
-                        title = title,
-                        body = body,
-                        message = "$state $message",
-                        tint = tint,
-                        imageVector = imageVector,
-                        onClick = {
-                            if (owner.isNotBlank() && repoName.isNotBlank()) {
-                                localNavyController.currentBackStackEntry
-                                    ?.savedStateHandle
-                                    ?.let { handle ->
-                                        handle[NavigationArgs.USER_NAME] = owner
-                                        handle[NavigationArgs.REPO_NAME] = repoName
-                                        handle[NavigationArgs.ISSUE_NUMBER] = number
-                                        handle[NavigationArgs.IS_PULL_REQUEST] = isPullRequest
-                                    }
-                                localNavyController.navigate(AppScreens.ISSUEPRDETAIL.route)
-                            }
-                        },
+    Page(
+        title = {
+            Column {
+                Text(
+                    text = titleLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (owner.isNotBlank() && repoName.isNotBlank()) {
+                    Text(
+                        text = "$owner/$repoName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        },
+        menuItems =
+            listOf(
+                DropdownMenuItemContent {
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        enabled = !isRefreshing,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                        )
+                    }
+                },
+            ),
+    ) {
+        when (val result = listState) {
+            is UiState.Loading -> CircularProgressIndicator()
+
+            is UiState.Error ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OfflineError(message = result.message)
+                    TextButton(onClick = { viewModel.loadItems() }) {
+                        Text(text = "Retry")
+                    }
+                }
+
+            is UiState.Empty -> Unit
+
+            is UiState.Content<*> -> {
+                @Suppress("UNCHECKED_CAST")
+                val items = result.data as List<PullRequestListItemUiModel>
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (isRefreshing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (items.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("No $titleLabel found")
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                        ) {
+                            itemsIndexed(
+                                items = items,
+                                key = { _, item -> "${item.isPullRequest}-${item.number}" },
+                            ) { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider()
+                                }
+                                PullRequestListRow(
+                                    item = item,
+                                    onClick = {
+                                        if (owner.isNotBlank() && repoName.isNotBlank()) {
+                                            currentSavedState?.let { handle ->
+                                                handle[NavigationArgs.USER_NAME] = owner
+                                                handle[NavigationArgs.REPO_NAME] = repoName
+                                                handle[NavigationArgs.ISSUE_NUMBER] = item.number
+                                                handle[NavigationArgs.IS_PULL_REQUEST] =
+                                                    item.isPullRequest
+                                            }
+                                            navController.navigate(AppScreens.ISSUEPRDETAIL.route)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PullRequestListRow(
+    item: PullRequestListItemUiModel,
+    onClick: () -> Unit,
+) {
+    val imageVector =
+        ImageVector.vectorResource(
+            if (item.isPullRequest) {
+                when (item.state) {
+                    IssuePrState.OPEN -> R.drawable.git_pull_request_merge
+                    IssuePrState.CLOSED -> R.drawable.git_pull_request_closed_svgrepo_com
+                    IssuePrState.MERGED -> R.drawable.git_pull_request_svgrepo_com
+                }
+            } else {
+                if (item.state == IssuePrState.OPEN) {
+                    R.drawable.issue_opened_16
+                } else {
+                    R.drawable.issue_closed_svgrepo_com
+                }
+            },
+        )
+    val tint =
+        if (item.isPullRequest) {
+            when (item.state) {
+                IssuePrState.OPEN -> GREEN_500
+                IssuePrState.MERGED -> MAGENTA_500
+                IssuePrState.CLOSED -> Color.Red
+            }
+        } else if (item.state == IssuePrState.OPEN) {
+            MAGENTA_500
+        } else {
+            GREEN_500
+        }
+
+    val author = item.authorLogin.ifBlank { "unknown" }
+    val subtitle =
+        when (item.state) {
+            IssuePrState.OPEN -> "#${item.number} opened ${item.createdAt} by $author"
+            IssuePrState.CLOSED -> "#${item.number} by $author · Closed (${item.createdAt})"
+            IssuePrState.MERGED -> {
+                val merger = item.mergedByLogin?.takeIf { it.isNotBlank() } ?: author
+                "#${item.number} merged by $merger · ${item.createdAt}"
+            }
+        }
+
+    PullRequestItem(
+        title = item.title,
+        body = item.body,
+        message = "${item.state.name} $subtitle",
+        isDraft = item.isDraft && item.state == IssuePrState.OPEN,
+        commentsCount = item.commentsCount,
+        tint = tint,
+        imageVector = imageVector,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -161,6 +265,8 @@ fun PullRequestItem(
     message: String,
     tint: Color,
     imageVector: ImageVector,
+    isDraft: Boolean = false,
+    commentsCount: Int = 0,
     onClick: () -> Unit = {},
 ) {
     Row(
@@ -168,7 +274,8 @@ fun PullRequestItem(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(vertical = 8.dp),
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Icon(
             imageVector = imageVector,
@@ -176,23 +283,67 @@ fun PullRequestItem(
             contentDescription = null,
             modifier =
                 Modifier
+                    .padding(top = 2.dp)
                     .size(16.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = title.trim(),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                if (isDraft) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        Text(
+                            text = "Draft",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                if (commentsCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = "$commentsCount comments",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = commentsCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (body.isNotBlank()) {
                 Text(
-                    text = body,
+                    text = body.trim(),
                     maxLines = 1,
-                    style = MaterialTheme.typography.labelMedium.merge(Color.Gray),
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -200,7 +351,48 @@ fun PullRequestItem(
                 text = message,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
-                style = MaterialTheme.typography.bodySmall.merge(Color.Gray),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PullRequestListRowPreview() {
+    GoGitTheme {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            PullRequestListRow(
+                item =
+                    PullRequestListItemUiModel(
+                        number = 38,
+                        title = "feat: Add PR changed files and unified diff viewer",
+                        body = "Implements changed files screen using Ktor REST API.",
+                        state = IssuePrState.MERGED,
+                        isPullRequest = true,
+                        createdAt = "Yesterday",
+                        authorLogin = "jk2pr",
+                        mergedByLogin = "jk2pr",
+                        commentsCount = 4,
+                    ),
+                onClick = {},
+            )
+            HorizontalDivider()
+            PullRequestListRow(
+                item =
+                    PullRequestListItemUiModel(
+                        number = 39,
+                        title = "WIP: Add PR reviews and reviewers section",
+                        body = "",
+                        state = IssuePrState.OPEN,
+                        isPullRequest = true,
+                        createdAt = "2 hours ago",
+                        authorLogin = "jk2pr",
+                        isDraft = true,
+                        commentsCount = 1,
+                    ),
+                onClick = {},
             )
         }
     }

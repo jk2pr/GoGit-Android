@@ -115,6 +115,7 @@ fun IssuePrDetailScreen() {
 
     val detailState by viewModel.detailStateFlow.collectAsState()
     val actionState by viewModel.actionStateFlow.collectAsState()
+    val mutationCount by viewModel.mutationCountFlow.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -123,6 +124,12 @@ fun IssuePrDetailScreen() {
     var wasSubmittingComment by rememberSaveable { mutableStateOf(false) }
     var showReviewDialog by rememberSaveable { mutableStateOf(false) }
     var wasSubmittingReview by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(mutationCount) {
+        if (mutationCount > 0) {
+            previousSavedState?.set(NavigationArgs.NEEDS_REFRESH, true)
+        }
+    }
 
     LaunchedEffect(actionState) {
         when (val state = actionState) {
