@@ -71,10 +71,19 @@ private const val MAX_INITIAL_DIFF_LINES = 250
 @Composable
 fun PrChangedFilesScreen() {
     val navController = LocalNavController.current
-    val previousSavedState = navController.previousBackStackEntry?.savedStateHandle
-    val owner = previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-    val repo = previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-    val number = previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
+    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
+    val owner =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
+        }
+    val repo =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
+    val number =
+        remember(previousSavedState) {
+            previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
+        }
 
     val viewModel =
         koinViewModel<PrChangedFilesViewModel>(

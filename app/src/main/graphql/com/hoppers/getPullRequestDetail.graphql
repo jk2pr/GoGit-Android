@@ -37,7 +37,7 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     color
                 }
             }
-            comments(first: 50) {
+            comments(last: 100) {
                 nodes {
                     id
                     body
@@ -103,7 +103,7 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     }
                 }
             }
-            latestReviews(first: 20) {
+            reviews(last: 50) {
                 nodes {
                     id
                     state
@@ -113,6 +113,26 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     author {
                         login
                         avatarUrl
+                    }
+                }
+            }
+            reviewThreads(first: 50) {
+                nodes {
+                    id
+                    path
+                    line
+                    originalLine
+                    isOutdated
+                    comments(first: 30) {
+                        nodes {
+                            id
+                            body
+                            createdAt
+                            author {
+                                login
+                                avatarUrl
+                            }
+                        }
                     }
                 }
             }

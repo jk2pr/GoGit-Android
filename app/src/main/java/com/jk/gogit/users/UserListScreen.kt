@@ -10,6 +10,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -30,12 +31,27 @@ import org.koin.core.parameter.parametersOf
 
 @Composable
 fun UserListScreen() {
-    val savedStateHandle =
-        LocalNavController.current.previousBackStackEntry?.savedStateHandle ?: return
-    val login = savedStateHandle.get<String>(NavigationArgs.USER_NAME)!!
+    val navController = LocalNavController.current
+    val savedStateHandle = remember { navController.previousBackStackEntry?.savedStateHandle }
+    val login =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.USER_NAME).orEmpty()
+        }
+    val filter =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.FILTER).orEmpty()
+        }
+    val repoName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
 
-    val filter = savedStateHandle.get<String>(NavigationArgs.FILTER).orEmpty()
-    val repoName = savedStateHandle.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+    if (login.isBlank()) {
+        Page(title = { Text(text = filter.replaceFirstChar { it.uppercase() }) }) {
+            OfflineError(message = "User list is unavailable.")
+        }
+        return
+    }
 
     val viewModel =
         koinViewModel<UserListViewModel>(parameters = { parametersOf(login, filter, repoName) })

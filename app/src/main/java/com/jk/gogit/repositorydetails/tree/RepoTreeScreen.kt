@@ -38,13 +38,26 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun RepoTreeScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = localNavyController.previousBackStackEntry?.savedStateHandle
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.USERPROFILE.route).orEmpty()
+        }
     val repoName =
-        savedStateHandle.get<String>(AppScreens.REPODETAIL.route)!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
+        }
     val branch =
-        savedStateHandle.get<String>(AppScreens.REPOLIST.route)
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPOLIST.route)
+        }
+    if (login.isBlank() || repoName.isBlank()) {
+        Page(title = { Text(text = "Files") }) {
+            OfflineError(message = "Repository files are unavailable.")
+        }
+        return
+    }
     val data = remember { mutableStateListOf<GetRepositoryTreeQuery.Entry>() }
     val filePath = remember { mutableStateListOf<PathToFile>() }
     var currentPath = "$branch:"

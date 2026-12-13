@@ -102,11 +102,23 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun IssuePrDetailScreen() {
     val navController = LocalNavController.current
-    val previousSavedState = navController.previousBackStackEntry?.savedStateHandle
-    val owner = previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-    val repo = previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-    val number = previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
-    val isPullRequest = previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: false
+    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
+    val owner =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
+        }
+    val repo =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
+    val number =
+        remember(previousSavedState) {
+            previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
+        }
+    val isPullRequest =
+        remember(previousSavedState) {
+            previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: false
+        }
 
     val viewModel =
         koinViewModel<IssuePrDetailViewModel>(
@@ -1089,18 +1101,57 @@ private fun CommentCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AuthorChip(
-                    login = comment.authorLogin,
-                    avatarUrl = comment.authorAvatarUrl,
-                    onClick = { onAuthorClick(comment.authorLogin) },
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    AuthorChip(
+                        login = comment.authorLogin,
+                        avatarUrl = comment.authorAvatarUrl,
+                        onClick = { onAuthorClick(comment.authorLogin) },
+                    )
+                }
                 Text(
                     text = comment.createdAt,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
+            }
+            if (!comment.badge.isNullOrBlank() || !comment.contextLabel.isNullOrBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    comment.badge?.takeIf { it.isNotBlank() }?.let { badgeText ->
+                        val badgeColor = commentBadgeColor(badgeText)
+                        Surface(
+                            color = badgeColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    comment.contextLabel?.takeIf { it.isNotBlank() }?.let { location ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                text = location,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
             HorizontalDivider()
             MarkdownText(
@@ -1114,6 +1165,15 @@ private fun CommentCard(
         }
     }
 }
+
+@Composable
+private fun commentBadgeColor(badge: String): Color =
+    when {
+        badge.contains("Approved", ignoreCase = true) -> GREEN_500
+        badge.contains("Changes requested", ignoreCase = true) -> Color(0xFFB3261E)
+        badge.contains("Outdated", ignoreCase = true) -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.primary
+    }
 
 @Composable
 private fun AuthorChip(
@@ -1235,6 +1295,23 @@ private fun IssuePrDetailContentPreview() {
                                 createdAt = "1 hour ago",
                                 authorLogin = "reviewer",
                                 authorAvatarUrl = "",
+                            ),
+                            IssuePrComment(
+                                id = "review-r1",
+                                body = "good lets merge this",
+                                createdAt = "30 minutes ago",
+                                authorLogin = "jk2pr",
+                                authorAvatarUrl = "",
+                                badge = "Review · Commented",
+                            ),
+                            IssuePrComment(
+                                id = "thread-t1",
+                                body = "Consider extracting this mapper.",
+                                createdAt = "10 minutes ago",
+                                authorLogin = "alice",
+                                authorAvatarUrl = "",
+                                badge = "Review comment",
+                                contextLabel = "IssuePrDetailExecutor.kt:214",
                             ),
                         ),
                     viewerCanClose = true,

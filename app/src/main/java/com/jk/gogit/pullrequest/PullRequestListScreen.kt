@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,11 +62,20 @@ val MAGENTA_500 = "#8250F4".toColor()
 @Composable
 fun PullRequestListScreen() {
     val navController = LocalNavController.current
-    val previousSavedState = navController.previousBackStackEntry?.savedStateHandle
-    val currentSavedState = navController.currentBackStackEntry?.savedStateHandle
-    val owner = previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-    val repoName = previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-    val isPullRequest = previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: true
+    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
+    val currentSavedState = remember { navController.currentBackStackEntry?.savedStateHandle }
+    val owner =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
+        }
+    val repoName =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
+    val isPullRequest =
+        remember(previousSavedState) {
+            previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: true
+        }
 
     val viewModel =
         koinViewModel<PullRequestListViewModel>(
@@ -78,9 +89,7 @@ fun PullRequestListScreen() {
 
     val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
     val needsRefresh by (
-        needsRefreshFlow?.collectAsState() ?: androidx.compose.runtime.remember {
-            androidx.compose.runtime.mutableStateOf(false)
-        }
+        needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
     )
 
     LaunchedEffect(needsRefresh) {

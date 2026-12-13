@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,10 +31,13 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun OrgListScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = (localNavyController.previousBackStackEntry?.savedStateHandle)
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.ORGLIST.route)
-            ?: AuthManager.getLogin()!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.ORGLIST.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
 
     val viewModel = koinViewModel<OrgListViewModel>(parameters = { parametersOf(login) })
     Page(title = { Text(text = "Organizations") }) {

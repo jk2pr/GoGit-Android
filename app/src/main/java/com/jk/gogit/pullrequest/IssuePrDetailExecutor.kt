@@ -186,23 +186,7 @@ class IssuePrDetailExecutor
                         ?.mapNotNull { node ->
                             node?.let { IssuePrLabel(name = it.name, colorHex = it.color) }
                         }.orEmpty(),
-                comments =
-                    pr.comments.nodes
-                        ?.mapNotNull { node ->
-                            node?.let {
-                                IssuePrComment(
-                                    id = it.id,
-                                    body = it.body,
-                                    createdAt = formatTimestamp(it.createdAt),
-                                    authorLogin = it.author?.login.orEmpty(),
-                                    authorAvatarUrl =
-                                        it.author
-                                            ?.avatarUrl
-                                            ?.toString()
-                                            .orEmpty(),
-                                )
-                            }
-                        }.orEmpty(),
+                comments = pr.toConversationComments(),
                 viewerCanClose = pr.viewerCanClose,
                 viewerCanReopen = pr.viewerCanReopen,
                 baseRefName = pr.baseRefName,
@@ -258,25 +242,7 @@ class IssuePrDetailExecutor
                                 )
                             }
                         }.orEmpty(),
-                reviews =
-                    pr.latestReviews
-                        ?.nodes
-                        ?.mapNotNull { node ->
-                            node?.takeIf { it.state != PullRequestReviewState.PENDING }?.let {
-                                PrReviewItem(
-                                    id = it.id,
-                                    authorLogin = it.author?.login.orEmpty(),
-                                    authorAvatarUrl =
-                                        it.author
-                                            ?.avatarUrl
-                                            ?.toString()
-                                            .orEmpty(),
-                                    state = it.state.toPrReviewState(),
-                                    body = it.body,
-                                    submittedAt = formatTimestamp(it.submittedAt ?: it.createdAt),
-                                )
-                            }
-                        }.orEmpty(),
+                reviews = pr.toLatestReviews(),
             )
         }
 
@@ -469,15 +435,6 @@ class IssuePrDetailExecutor
                 else -> null
             }
 
-        private fun PullRequestReviewState.toPrReviewState(): PrReviewState =
-            when (this) {
-                PullRequestReviewState.APPROVED -> PrReviewState.APPROVED
-                PullRequestReviewState.CHANGES_REQUESTED -> PrReviewState.CHANGES_REQUESTED
-                PullRequestReviewState.COMMENTED -> PrReviewState.COMMENTED
-                PullRequestReviewState.DISMISSED -> PrReviewState.DISMISSED
-                else -> PrReviewState.PENDING
-            }
-
         private fun IssueState.toIssuePrState(): IssuePrState =
             when (this) {
                 IssueState.OPEN -> IssuePrState.OPEN
@@ -491,15 +448,175 @@ class IssuePrDetailExecutor
                 else -> IssuePrState.CLOSED
             }
 
-        private fun formatTimestamp(raw: Any?): String {
-            val value = raw?.toString().orEmpty()
-            return runCatching {
-                value
-                    .toDate()
-                    .formatDateRelativeToToday()
-            }.getOrDefault(value)
+        private fun formatTimestamp(raw: Any?): String = formatRelativeTimestamp(raw)
+    }
+
+private data class TimedPrComment(
+    val sortKey: String,
+    val comment: IssuePrComment,
+)
+
+internal fun GetPullRequestDetailQuery.PullRequest.toConversationComments(): List<IssuePrComment> {
+    val combined =
+        buildList {
+            comments.nodes?.forEach { node ->
+                node?.let {
+                    add(
+                        TimedPrComment(
+                            sortKey = it.createdAt.toString(),
+                            comment =
+                                IssuePrComment(
+                                    id = it.id,
+                                    body = it.body,
+                                    createdAt = formatRelativeTimestamp(it.createdAt),
+                                    authorLogin = it.author?.login.orEmpty(),
+                                    authorAvatarUrl =
+                                        it.author
+                                            ?.avatarUrl
+                                            ?.toString()
+                                            .orEmpty(),
+                                ),
+                        ),
+                    )
+                }
+            }
+
+            reviews?.nodes?.forEach { node ->
+                node
+                    ?.takeIf { it.state != PullRequestReviewState.PENDING && it.body.isNotBlank() }
+                    ?.let { review ->
+                        val rawTimestamp = (review.submittedAt ?: review.createdAt).toString()
+                        val reviewState = review.state.toPrReviewState()
+                        add(
+                            TimedPrComment(
+                                sortKey = rawTimestamp,
+                                comment =
+                                    IssuePrComment(
+                                        id = "review-${review.id}",
+                                        body = review.body,
+                                        createdAt = formatRelativeTimestamp(rawTimestamp),
+                                        authorLogin = review.author?.login.orEmpty(),
+                                        authorAvatarUrl =
+                                            review.author
+                                                ?.avatarUrl
+                                                ?.toString()
+                                                .orEmpty(),
+                                        badge = "Review · ${reviewState.label}",
+                                    ),
+                            ),
+                        )
+                    }
+            }
+
+            reviewThreads.nodes?.forEach { thread ->
+                thread?.let { reviewThread ->
+                    val location =
+                        formatThreadLocation(
+                            path = reviewThread.path,
+                            line = reviewThread.line ?: reviewThread.originalLine,
+                        )
+                    val badge =
+                        if (reviewThread.isOutdated) {
+                            "Outdated review comment"
+                        } else {
+                            "Review comment"
+                        }
+                    reviewThread.comments.nodes?.forEach { comment ->
+                        comment?.let {
+                            add(
+                                TimedPrComment(
+                                    sortKey = it.createdAt.toString(),
+                                    comment =
+                                        IssuePrComment(
+                                            id = "thread-${it.id}",
+                                            body = it.body,
+                                            createdAt = formatRelativeTimestamp(it.createdAt),
+                                            authorLogin = it.author?.login.orEmpty(),
+                                            authorAvatarUrl =
+                                                it.author
+                                                    ?.avatarUrl
+                                                    ?.toString()
+                                                    .orEmpty(),
+                                            badge = badge,
+                                            contextLabel = location,
+                                        ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+    return combined
+        .sortedBy { it.sortKey }
+        .map { it.comment }
+        .distinctBy { it.id }
+}
+
+internal fun GetPullRequestDetailQuery.PullRequest.toLatestReviews(): List<PrReviewItem> {
+    val allReviews =
+        reviews
+            ?.nodes
+            ?.mapNotNull { node ->
+                node?.takeIf { it.state != PullRequestReviewState.PENDING }?.let {
+                    val rawTimestamp = (it.submittedAt ?: it.createdAt).toString()
+                    rawTimestamp to
+                        PrReviewItem(
+                            id = it.id,
+                            authorLogin = it.author?.login.orEmpty(),
+                            authorAvatarUrl =
+                                it.author
+                                    ?.avatarUrl
+                                    ?.toString()
+                                    .orEmpty(),
+                            state = it.state.toPrReviewState(),
+                            body = it.body,
+                            submittedAt = formatRelativeTimestamp(rawTimestamp),
+                        )
+                }
+            }.orEmpty()
+            .sortedBy { it.first }
+            .map { it.second }
+
+    val latestByAuthor = LinkedHashMap<String, PrReviewItem>()
+    val anonymousReviews = mutableListOf<PrReviewItem>()
+    allReviews.forEach { review ->
+        if (review.authorLogin.isBlank()) {
+            anonymousReviews.add(review)
+        } else {
+            latestByAuthor.remove(review.authorLogin)
+            latestByAuthor[review.authorLogin] = review
         }
     }
+    return anonymousReviews + latestByAuthor.values
+}
+
+private fun formatThreadLocation(
+    path: String,
+    line: Int?,
+): String? {
+    if (path.isBlank()) return null
+    return if (line != null && line > 0) "$path:$line" else path
+}
+
+private fun PullRequestReviewState.toPrReviewState(): PrReviewState =
+    when (this) {
+        PullRequestReviewState.APPROVED -> PrReviewState.APPROVED
+        PullRequestReviewState.CHANGES_REQUESTED -> PrReviewState.CHANGES_REQUESTED
+        PullRequestReviewState.COMMENTED -> PrReviewState.COMMENTED
+        PullRequestReviewState.DISMISSED -> PrReviewState.DISMISSED
+        else -> PrReviewState.PENDING
+    }
+
+private fun formatRelativeTimestamp(raw: Any?): String {
+    val value = raw?.toString().orEmpty()
+    return runCatching {
+        value
+            .toDate()
+            .formatDateRelativeToToday()
+    }.getOrDefault(value)
+}
 
 internal fun GetPullRequestDetailQuery.StatusCheckRollup.toPrChecksRollup(): PrChecksRollup? {
     val mappedItems =

@@ -5,6 +5,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,16 +17,23 @@ import dev.jeziellago.compose.markdowntext.MarkdownText
 @Composable
 fun FileContentScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = localNavyController.previousBackStackEntry?.savedStateHandle
-    val filePath = savedStateHandle?.get<String>(NavigationArgs.FILE_CONTENT)!!
-    val fileName = savedStateHandle.get<String>(NavigationArgs.FILE_NAME)!!
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
+    val fileContent =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.FILE_CONTENT).orEmpty()
+        }
+    val fileName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.FILE_NAME).orEmpty()
+        }
 
     Page(
         title = { Text(text = fileName) },
         contentAlignment = Alignment.TopStart,
     ) {
         MarkdownText(
-            markdown = filePath,
+            markdown = fileContent.ifEmpty { "Binary or empty file cannot be previewed." },
             modifier = Modifier.padding(8.dp),
             style =
                 MaterialTheme.typography.bodyMedium.copy(

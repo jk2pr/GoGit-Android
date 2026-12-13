@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetRepoDetailsQuery
@@ -75,12 +76,28 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun RepoDetailScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = localNavyController.previousBackStackEntry?.savedStateHandle
+    val previousSavedState =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
+    val currentSavedState =
+        remember { localNavyController.currentBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)!!
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(AppScreens.USERPROFILE.route).orEmpty()
+        }
     val repoName =
-        savedStateHandle.get<String>(AppScreens.REPODETAIL.route)!!
-    val rawPath = savedStateHandle.get<String>(AppScreens.REPOLIST.route)
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
+        }
+    val rawPath =
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(AppScreens.REPOLIST.route)
+        }
+    if (login.isBlank() || repoName.isBlank()) {
+        Page {
+            OfflineError(message = "Repository details are unavailable.")
+        }
+        return
+    }
     val readmePath =
         if (rawPath.isNullOrBlank() || rawPath == "null") "HEAD:README.md" else "$rawPath:README.md"
 
@@ -92,7 +109,6 @@ fun RepoDetailScreen() {
                 readmePath,
             )
         })
-    val currentSavedState = localNavyController.currentBackStackEntry?.savedStateHandle
     val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
     val needsRefresh by (
         needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
@@ -136,15 +152,13 @@ fun RepoDetailScreen() {
                     scrollState.scrollTo(0)
                     snapshotFlow { scrollState.value }
                         .collect { scrollOffset ->
-                            val (newTitleKey, newTitleValue) =
-                                if (scrollOffset > 100) {
-                                    repo.owner.login to repo.name
-                                } else {
-                                    "" to ""
-                                }
-
-                            titleKey.value = newTitleKey
-                            titleValue.value = newTitleValue
+                            if (scrollOffset > 100) {
+                                titleKey.value = repo.owner.login
+                                titleValue.value = repo.name
+                            } else {
+                                titleKey.value = ""
+                                titleValue.value = ""
+                            }
                         }
                 }
             }
@@ -159,7 +173,8 @@ fun RepoDetailScreen() {
 @Composable
 fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
     val localNavController = LocalNavController.current
-    val savedStateHandle = localNavController.currentBackStackEntry?.savedStateHandle
+    val savedStateHandle =
+        remember { localNavController.currentBackStackEntry?.savedStateHandle }
     val modalSheetState = rememberModalBottomSheetState()
     var isSheetOpen by rememberSaveable { mutableStateOf(false) }
     val selectedBranch = remember { mutableStateOf(repo.defaultBranchRef?.name.orEmpty()) }
@@ -199,7 +214,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
             iconId = R.drawable.baseline_star_24,
             label = "Stars",
             count = repo.stargazerCount,
-            tint = Color(android.graphics.Color.parseColor("#FFA500")),
+            tint = Color("#FFA500".toColorInt()),
         ) {
             if (repo.stargazerCount > 0) {
                 savedStateHandle?.let {
@@ -212,8 +227,11 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
         }
         InfoRow(iconId = R.drawable.baseline_fork_left_24, label = "Forks", count = repo.forkCount) {
             if (repo.forkCount > 0) {
-                val keys = savedStateHandle?.keys()
-                keys?.forEach { savedStateHandle.remove<Any>(it) }
+                savedStateHandle
+                    ?.keys()
+                    ?.toList()
+                    ?.filter { it != NavigationArgs.NEEDS_REFRESH }
+                    ?.forEach { savedStateHandle.remove<Any>(it) }
 
                 savedStateHandle?.let {
                     it[AppScreens.REPOLIST.route] = repo.owner.login
@@ -247,8 +265,11 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
             count = repo.watchers.totalCount,
         ) {
             if (repo.watchers.totalCount > 0) {
-                val keys = savedStateHandle?.keys()
-                keys?.forEach { savedStateHandle.remove<Any>(it) }
+                savedStateHandle
+                    ?.keys()
+                    ?.toList()
+                    ?.filter { it != NavigationArgs.NEEDS_REFRESH }
+                    ?.forEach { savedStateHandle.remove<Any>(it) }
 
                 savedStateHandle?.let {
                     it[NavigationArgs.USER_NAME] = repo.owner.login
@@ -418,7 +439,7 @@ fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
             Icon(
                 painter = painterResource(id = R.drawable.baseline_star_24),
                 contentDescription = null,
-                tint = Color(android.graphics.Color.parseColor("#FFA500")),
+                tint = Color("#FFA500".toColorInt()),
                 modifier = Modifier.size(16.dp),
             )
             Text(text = "${repo.stargazerCount} Stars")

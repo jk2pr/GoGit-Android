@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -36,12 +37,30 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun CommitListScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = (localNavyController.previousBackStackEntry?.savedStateHandle)
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
 
     val login =
-        savedStateHandle?.get<String>(AppScreens.USERPROFILE.route) ?: AuthManager.getLogin()!!
-    val branchName = savedStateHandle?.get<String>(AppScreens.REPOLIST.route) ?: false
-    val repoName = savedStateHandle?.get<String>(AppScreens.REPODETAIL.route) ?: false
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
+    val branchName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPOLIST.route).orEmpty()
+        }
+    val repoName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
+        }
+
+    if (login.isBlank() || repoName.isBlank()) {
+        Page(title = { Text(text = "Commits") }) {
+            OfflineError(message = "Commits are unavailable.")
+        }
+        return
+    }
+
     val viewModel =
         koinViewModel<CommitListViewModel>(
             parameters = { parametersOf(login, branchName, repoName) },

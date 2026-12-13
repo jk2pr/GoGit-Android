@@ -61,11 +61,13 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun OrgDetailsScreen() {
     val localNavController = LocalNavController.current
+    val previousSavedState =
+        remember { localNavController.previousBackStackEntry?.savedStateHandle }
     val login =
-        (
-            localNavController.previousBackStackEntry?.savedStateHandle?.get<String>(AppScreens.ORGDETAIL.route)
-                ?: AuthManager.getLogin()
-        )!!
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(AppScreens.ORGDETAIL.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
     val viewModel = koinViewModel<OrgDetailsViewModel>(parameters = { parametersOf(login) })
     val scrollState = rememberScrollState()
     val title = remember { mutableStateOf("") }
@@ -178,8 +180,10 @@ fun OrgDetailsScreen() {
                             ) {
                                 val savedStateHandle =
                                     localNavController.currentBackStackEntry?.savedStateHandle
-                                val keys = savedStateHandle?.keys()
-                                keys?.forEach { savedStateHandle.remove<Any>(it) }
+                                savedStateHandle
+                                    ?.keys()
+                                    ?.toList()
+                                    ?.forEach { savedStateHandle.remove<Any>(it) }
 
                                 savedStateHandle?.let {
                                     it[AppScreens.REPOLIST.route] = overViewTabData.org.login

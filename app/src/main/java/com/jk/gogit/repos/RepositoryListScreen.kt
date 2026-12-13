@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,14 +40,29 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun RepositoryListScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = (localNavyController.previousBackStackEntry?.savedStateHandle)
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.REPOLIST.route)
-            ?: AuthManager.getLogin()!!
-    val isStarred = savedStateHandle?.get<Boolean>(AppScreens.USERPROFILE.route) ?: false
-    val isOrg = savedStateHandle?.get<Boolean>(AppScreens.REPODETAIL.route) ?: false
-    val filter = savedStateHandle?.get<String>(NavigationArgs.FILTER) ?: ""
-    val repoName = savedStateHandle?.get<String>(NavigationArgs.REPO_NAME) ?: ""
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPOLIST.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
+    val isStarred =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<Boolean>(AppScreens.USERPROFILE.route) ?: false
+        }
+    val isOrg =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<Boolean>(AppScreens.REPODETAIL.route) ?: false
+        }
+    val filter =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.FILTER).orEmpty()
+        }
+    val repoName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
 
     val viewModel =
         koinViewModel<RepoListViewModel>(parameters = {
