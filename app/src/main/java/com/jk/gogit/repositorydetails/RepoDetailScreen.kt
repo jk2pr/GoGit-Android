@@ -92,6 +92,17 @@ fun RepoDetailScreen() {
                 readmePath,
             )
         })
+    val currentSavedState = localNavyController.currentBackStackEntry?.savedStateHandle
+    val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
+    val needsRefresh by (
+        needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
+    )
+    LaunchedEffect(needsRefresh) {
+        if (needsRefresh) {
+            currentSavedState?.set(NavigationArgs.NEEDS_REFRESH, false)
+            viewModel.refresh()
+        }
+    }
     val scrollState = rememberScrollState()
     val titleKey = remember { mutableStateOf("") }
     val titleValue = remember { mutableStateOf("") }
@@ -162,9 +173,9 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                 return@InfoRow
             }
             savedStateHandle?.let {
-                it[AppScreens.PULLREQUESTS.route] = repo.issues.allIssues
                 it[NavigationArgs.USER_NAME] = repo.owner.login
                 it[NavigationArgs.REPO_NAME] = repo.name
+                it[NavigationArgs.IS_PULL_REQUEST] = false
             }
             localNavController.navigate(AppScreens.PULLREQUESTS.route)
         }
@@ -178,9 +189,9 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                 return@InfoRow
             }
             savedStateHandle?.let {
-                it[AppScreens.PULLREQUESTS.route] = repo.pullRequests.pr
                 it[NavigationArgs.USER_NAME] = repo.owner.login
                 it[NavigationArgs.REPO_NAME] = repo.name
+                it[NavigationArgs.IS_PULL_REQUEST] = true
             }
             localNavController.navigate(AppScreens.PULLREQUESTS.route)
         }

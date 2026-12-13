@@ -566,6 +566,54 @@ class IssuePrDetailViewModelTest {
             )
         }
 
+    @Test
+    fun `mutationCountFlow increments only on successful comment, state toggle, review, and merge`() =
+        runTest(testDispatcher) {
+            val fake = FakeIssuePrDetailDataSource()
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 20,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+            assertEquals(0, viewModel.mutationCountFlow.value)
+
+            viewModel.addComment("   ")
+            advanceUntilIdle()
+            assertEquals(0, viewModel.mutationCountFlow.value)
+
+            fake.commentError = UnknownHostException("offline")
+            viewModel.addComment("Fails")
+            advanceUntilIdle()
+            assertEquals(0, viewModel.mutationCountFlow.value)
+
+            fake.commentError = null
+            viewModel.clearActionError()
+            viewModel.addComment("LGTM")
+            advanceUntilIdle()
+            assertEquals(1, viewModel.mutationCountFlow.value)
+
+            viewModel.submitReview(PrReviewEvent.APPROVE, "Ship it")
+            advanceUntilIdle()
+            assertEquals(2, viewModel.mutationCountFlow.value)
+
+            viewModel.toggleState()
+            advanceUntilIdle()
+            assertEquals(3, viewModel.mutationCountFlow.value)
+
+            viewModel.toggleState()
+            advanceUntilIdle()
+            assertEquals(4, viewModel.mutationCountFlow.value)
+
+            viewModel.mergePullRequest(PrMergeMethod.SQUASH)
+            advanceUntilIdle()
+            assertEquals(5, viewModel.mutationCountFlow.value)
+        }
+
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
         var fetchError: Throwable? = null
         var commentError: Throwable? = null

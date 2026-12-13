@@ -24,6 +24,9 @@ class IssuePrDetailViewModel(
     private val _actionStateFlow = MutableStateFlow<IssuePrActionState>(IssuePrActionState.Idle)
     val actionStateFlow = _actionStateFlow.asStateFlow()
 
+    private val _mutationCountFlow = MutableStateFlow(0)
+    val mutationCountFlow = _mutationCountFlow.asStateFlow()
+
     init {
         loadDetail()
     }
@@ -74,6 +77,7 @@ class IssuePrDetailViewModel(
                 } else {
                     loadDetail()
                 }
+                _mutationCountFlow.value += 1
                 _actionStateFlow.value = IssuePrActionState.Idle
             }.onFailure { error ->
                 _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
@@ -112,6 +116,7 @@ class IssuePrDetailViewModel(
                             viewerCanReopen = updated.viewerCanReopen,
                         ),
                     )
+                _mutationCountFlow.value += 1
                 _actionStateFlow.value = IssuePrActionState.Idle
             }.onFailure { error ->
                 _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
@@ -157,6 +162,7 @@ class IssuePrDetailViewModel(
                             viewerCanReopen = merged.viewerCanReopen,
                         ),
                     )
+                _mutationCountFlow.value += 1
                 _actionStateFlow.value = IssuePrActionState.Idle
             }.onFailure { error ->
                 _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
@@ -219,6 +225,7 @@ class IssuePrDetailViewModel(
                         }
                     _detailStateFlow.value = UiState.Content(latest.copy(reviews = updatedReviews))
                 }
+                _mutationCountFlow.value += 1
                 _actionStateFlow.value = IssuePrActionState.Idle
             }.onFailure { error ->
                 _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
