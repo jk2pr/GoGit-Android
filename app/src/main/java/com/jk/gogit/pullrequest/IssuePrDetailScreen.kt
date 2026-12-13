@@ -25,14 +25,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Schedule
@@ -50,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -117,6 +121,8 @@ fun IssuePrDetailScreen() {
 
     var commentDraft by rememberSaveable { mutableStateOf("") }
     var wasSubmittingComment by rememberSaveable { mutableStateOf(false) }
+    var showReviewDialog by rememberSaveable { mutableStateOf(false) }
+    var wasSubmittingReview by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(actionState) {
         when (val state = actionState) {
@@ -124,15 +130,24 @@ fun IssuePrDetailScreen() {
                 wasSubmittingComment = true
             }
 
+            is IssuePrActionState.SubmittingReview -> {
+                wasSubmittingReview = true
+            }
+
             is IssuePrActionState.Idle -> {
                 if (wasSubmittingComment) {
                     commentDraft = ""
                     wasSubmittingComment = false
                 }
+                if (wasSubmittingReview) {
+                    showReviewDialog = false
+                    wasSubmittingReview = false
+                }
             }
 
             is IssuePrActionState.Error -> {
                 wasSubmittingComment = false
+                wasSubmittingReview = false
                 snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(state.message))
                 viewModel.clearActionError()
             }
@@ -237,7 +252,23 @@ fun IssuePrDetailScreen() {
                         }
                         navController.navigate(AppScreens.PRCHANGEDFILES.route)
                     },
+                    onOpenReviewDialog = { showReviewDialog = true },
                 )
+                if (showReviewDialog) {
+                    SubmitPullRequestReviewDialog(
+                        prNumber = detail.number,
+                        viewerDidAuthor = detail.viewerDidAuthor,
+                        isSubmitting = actionState is IssuePrActionState.SubmittingReview,
+                        onDismiss = {
+                            if (actionState !is IssuePrActionState.SubmittingReview) {
+                                showReviewDialog = false
+                            }
+                        },
+                        onSubmit = { event, body ->
+                            viewModel.submitReview(event = event, rawBody = body)
+                        },
+                    )
+                }
             }
         }
     }
@@ -255,11 +286,13 @@ private fun IssuePrDetailContent(
     onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onChangedFilesClick: () -> Unit,
+    onOpenReviewDialog: () -> Unit,
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
     val isTogglingState = actionState is IssuePrActionState.TogglingState
     val isMerging = actionState is IssuePrActionState.Merging
-    val isBusy = isSubmittingComment || isTogglingState || isMerging
+    val isSubmittingReview = actionState is IssuePrActionState.SubmittingReview
+    val isBusy = isSubmittingComment || isTogglingState || isMerging || isSubmittingReview
 
     Column(
         modifier =
@@ -286,6 +319,7 @@ private fun IssuePrDetailContent(
                     onCheckClick = onCheckClick,
                     onAuthorClick = onAuthorClick,
                     onChangedFilesClick = onChangedFilesClick,
+                    onOpenReviewDialog = onOpenReviewDialog,
                 )
             }
 
@@ -344,10 +378,19 @@ private fun IssuePrHeaderCard(
     onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onChangedFilesClick: () -> Unit,
+    onOpenReviewDialog: () -> Unit,
 ) {
     val canToggle =
         (detail.state == IssuePrState.OPEN && detail.viewerCanClose) ||
             (detail.state == IssuePrState.CLOSED && detail.viewerCanReopen)
+    val showReviewsSection =
+        detail.isPullRequest &&
+            (
+                detail.reviewDecision != null ||
+                    detail.requestedReviewers.isNotEmpty() ||
+                    detail.reviews.isNotEmpty() ||
+                    detail.state == IssuePrState.OPEN
+            )
     val showChecksSection =
         detail.isPullRequest &&
             detail.checks != null &&
@@ -435,6 +478,16 @@ private fun IssuePrHeaderCard(
                         LocalTextStyle.current.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
+                )
+            }
+
+            if (showReviewsSection) {
+                HorizontalDivider()
+                PullRequestReviewsSection(
+                    detail = detail,
+                    isBusy = isBusy,
+                    onAuthorClick = onAuthorClick,
+                    onOpenReviewDialog = onOpenReviewDialog,
                 )
             }
 
@@ -1224,6 +1277,26 @@ private fun IssuePrDetailContentPreview() {
                                     ),
                                 ),
                         ),
+                    reviewDecision = PrReviewDecision.APPROVED,
+                    requestedReviewers =
+                        listOf(
+                            PrRequestedReviewer(
+                                displayName = "alice",
+                                avatarUrl = "",
+                                asCodeOwner = true,
+                            ),
+                        ),
+                    reviews =
+                        listOf(
+                            PrReviewItem(
+                                id = "r1",
+                                authorLogin = "reviewer",
+                                authorAvatarUrl = "",
+                                state = PrReviewState.APPROVED,
+                                body = "LGTM, clean implementation!",
+                                submittedAt = "30 minutes ago",
+                            ),
+                        ),
                 ),
             actionState = IssuePrActionState.Idle,
             commentDraft = "",
@@ -1234,7 +1307,540 @@ private fun IssuePrDetailContentPreview() {
             onCheckClick = {},
             onAuthorClick = {},
             onChangedFilesClick = {},
+            onOpenReviewDialog = {},
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PullRequestReviewsSection(
+    detail: IssuePrDetailUiModel,
+    isBusy: Boolean,
+    onAuthorClick: (String) -> Unit,
+    onOpenReviewDialog: () -> Unit,
+    initialExpanded: Boolean = false,
+) {
+    val hasItems = detail.requestedReviewers.isNotEmpty() || detail.reviews.isNotEmpty()
+    var expanded by rememberSaveable(detail.id) { mutableStateOf(initialExpanded) }
+
+    val statusText =
+        detail.reviewDecision?.label ?: when {
+            detail.reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> "Changes requested"
+            detail.reviews.any { it.state == PrReviewState.APPROVED } -> "Approved"
+            detail.requestedReviewers.isNotEmpty() -> "Review requested"
+            detail.reviews.isNotEmpty() -> "${detail.reviews.size} ${if (detail.reviews.size == 1) "review" else "reviews"}"
+            else -> "No reviews yet"
+        }
+
+    val statusColor =
+        when (detail.reviewDecision) {
+            PrReviewDecision.APPROVED -> GREEN_500
+            PrReviewDecision.CHANGES_REQUESTED -> Color(0xFFB3261E)
+            PrReviewDecision.REVIEW_REQUIRED -> Color(0xFFB06000)
+            null ->
+                when {
+                    detail.reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> Color(0xFFB3261E)
+                    detail.reviews.any { it.state == PrReviewState.APPROVED } -> GREEN_500
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+        }
+
+    val subtitleParts =
+        buildList {
+            if (detail.reviews.isNotEmpty()) {
+                add("${detail.reviews.size} ${if (detail.reviews.size == 1) "review" else "reviews"}")
+            }
+            if (detail.requestedReviewers.isNotEmpty()) {
+                add("${detail.requestedReviewers.size} awaiting")
+            }
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = hasItems) { expanded = !expanded }
+                    .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ReviewDecisionIcon(
+                decision = detail.reviewDecision,
+                reviews = detail.reviews,
+                modifier = Modifier.size(20.dp),
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color =
+                        if (detail.reviewDecision != null || detail.reviews.isNotEmpty()) {
+                            statusColor
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
+                if (subtitleParts.isNotEmpty()) {
+                    Text(
+                        text = subtitleParts.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (detail.state == IssuePrState.OPEN) {
+                OutlinedButton(
+                    onClick = onOpenReviewDialog,
+                    enabled = !isBusy,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RateReview,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "Review")
+                }
+            }
+
+            if (hasItems) {
+                Icon(
+                    imageVector =
+                        if (expanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                    contentDescription = if (expanded) "Hide reviews" else "Show reviews",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = expanded && hasItems) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (detail.requestedReviewers.isNotEmpty()) {
+                        Text(
+                            text = "Awaiting review",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            detail.requestedReviewers.forEach { reviewer ->
+                                RequestedReviewerChip(
+                                    reviewer = reviewer,
+                                    onClick = {
+                                        if (!reviewer.isTeam) {
+                                            onAuthorClick(reviewer.displayName)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (detail.requestedReviewers.isNotEmpty() && detail.reviews.isNotEmpty()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    if (detail.reviews.isNotEmpty()) {
+                        Text(
+                            text = "Latest reviews",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        detail.reviews.forEachIndexed { index, review ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                )
+                            }
+                            PullRequestReviewRow(
+                                review = review,
+                                onAuthorClick = onAuthorClick,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewDecisionIcon(
+    decision: PrReviewDecision?,
+    reviews: List<PrReviewItem>,
+    modifier: Modifier = Modifier,
+) {
+    val icon =
+        when (decision) {
+            PrReviewDecision.APPROVED -> Icons.Default.CheckCircle
+            PrReviewDecision.CHANGES_REQUESTED -> Icons.Default.Cancel
+            PrReviewDecision.REVIEW_REQUIRED -> Icons.Default.Schedule
+            null ->
+                when {
+                    reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> Icons.Default.Cancel
+                    reviews.any { it.state == PrReviewState.APPROVED } -> Icons.Default.CheckCircle
+                    else -> Icons.Default.RateReview
+                }
+        }
+    val tint =
+        when (decision) {
+            PrReviewDecision.APPROVED -> GREEN_500
+            PrReviewDecision.CHANGES_REQUESTED -> Color(0xFFB3261E)
+            PrReviewDecision.REVIEW_REQUIRED -> Color(0xFFB06000)
+            null ->
+                when {
+                    reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> Color(0xFFB3261E)
+                    reviews.any { it.state == PrReviewState.APPROVED } -> GREEN_500
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+        }
+
+    Icon(
+        imageVector = icon,
+        contentDescription = decision?.label ?: "Reviews",
+        tint = tint,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun RequestedReviewerChip(
+    reviewer: PrRequestedReviewer,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(enabled = !reviewer.isTeam && reviewer.displayName.isNotBlank(), onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (reviewer.isTeam) {
+                Icon(
+                    imageVector = Icons.Default.Groups,
+                    contentDescription = reviewer.displayName,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val painter =
+                    rememberAsyncImagePainter(
+                        model =
+                            ImageRequest
+                                .Builder(LocalContext.current)
+                                .data(reviewer.avatarUrl)
+                                .placeholder(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                .error(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                .crossfade(enable = true)
+                                .build(),
+                        contentScale = ContentScale.Crop,
+                    )
+                Image(
+                    painter = painter,
+                    contentDescription = reviewer.displayName,
+                    modifier =
+                        Modifier
+                            .size(18.dp)
+                            .clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Text(
+                text = reviewer.displayName,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (reviewer.asCodeOwner) {
+                Text(
+                    text = "Owner",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PullRequestReviewRow(
+    review: PrReviewItem,
+    onAuthorClick: (String) -> Unit,
+) {
+    val stateColor =
+        when (review.state) {
+            PrReviewState.APPROVED -> GREEN_500
+            PrReviewState.CHANGES_REQUESTED -> Color(0xFFB3261E)
+            PrReviewState.COMMENTED -> MaterialTheme.colorScheme.primary
+            PrReviewState.DISMISSED,
+            PrReviewState.PENDING,
+            -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val stateIcon =
+        when (review.state) {
+            PrReviewState.APPROVED -> Icons.Default.CheckCircle
+            PrReviewState.CHANGES_REQUESTED -> Icons.Default.Cancel
+            PrReviewState.COMMENTED -> Icons.AutoMirrored.Filled.Comment
+            PrReviewState.DISMISSED,
+            PrReviewState.PENDING,
+            -> Icons.Default.RemoveCircleOutline
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = stateIcon,
+                    contentDescription = review.state.label,
+                    tint = stateColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                AuthorChip(
+                    login = review.authorLogin,
+                    avatarUrl = review.authorAvatarUrl,
+                    onClick = { onAuthorClick(review.authorLogin) },
+                )
+                Surface(
+                    color = stateColor.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Text(
+                        text = review.state.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = stateColor,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = review.submittedAt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (review.body.isNotBlank()) {
+            MarkdownText(
+                markdown = review.body,
+                modifier = Modifier.fillMaxWidth(),
+                style =
+                    LocalTextStyle.current.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubmitPullRequestReviewDialog(
+    prNumber: Int,
+    viewerDidAuthor: Boolean,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (PrReviewEvent, String) -> Unit,
+) {
+    var selectedEvent by rememberSaveable(prNumber) { mutableStateOf(PrReviewEvent.COMMENT) }
+    var reviewBody by rememberSaveable(prNumber) { mutableStateOf("") }
+    val canSubmit = !isSubmitting && (!selectedEvent.requiresBody || reviewBody.isNotBlank())
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Submit review (#$prNumber)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrReviewEvent.entries.forEach { event ->
+                    val enabled = !viewerDidAuthor || event == PrReviewEvent.COMMENT
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = enabled && !isSubmitting) {
+                                    selectedEvent = event
+                                }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selectedEvent == event,
+                            onClick = { selectedEvent = event },
+                            enabled = enabled && !isSubmitting,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = event.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color =
+                                    if (enabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    },
+                            )
+                            Text(
+                                text = event.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (viewerDidAuthor) {
+                    Text(
+                        text = "You can't approve or request changes on your own pull request.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = reviewBody,
+                    onValueChange = { reviewBody = it },
+                    label = {
+                        Text(
+                            text =
+                                if (selectedEvent.requiresBody) {
+                                    "Leave a comment (required)"
+                                } else {
+                                    "Leave a comment (optional)"
+                                },
+                        )
+                    },
+                    enabled = !isSubmitting,
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(selectedEvent, reviewBody) },
+                enabled = canSubmit,
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(text = "Submit review")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+            ) {
+                Text(text = "Cancel")
+            }
+        },
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PullRequestReviewsExpandedPreview() {
+    GoGitTheme {
+        Surface(modifier = Modifier.padding(16.dp)) {
+            PullRequestReviewsSection(
+                detail =
+                    IssuePrDetailUiModel(
+                        id = "preview-reviews",
+                        number = 42,
+                        title = "Sample PR",
+                        body = "",
+                        state = IssuePrState.OPEN,
+                        isPullRequest = true,
+                        createdAt = "today",
+                        authorLogin = "jitendra",
+                        authorAvatarUrl = "",
+                        labels = emptyList(),
+                        comments = emptyList(),
+                        viewerCanClose = true,
+                        viewerCanReopen = false,
+                        reviewDecision = PrReviewDecision.CHANGES_REQUESTED,
+                        requestedReviewers =
+                            listOf(
+                                PrRequestedReviewer(
+                                    displayName = "alice",
+                                    avatarUrl = "",
+                                    asCodeOwner = true,
+                                ),
+                                PrRequestedReviewer(
+                                    displayName = "android-core",
+                                    avatarUrl = "",
+                                    isTeam = true,
+                                ),
+                            ),
+                        reviews =
+                            listOf(
+                                PrReviewItem(
+                                    id = "r1",
+                                    authorLogin = "bob",
+                                    authorAvatarUrl = "",
+                                    state = PrReviewState.CHANGES_REQUESTED,
+                                    body = "Please add unit tests for pagination errors.",
+                                    submittedAt = "15 minutes ago",
+                                ),
+                                PrReviewItem(
+                                    id = "r2",
+                                    authorLogin = "carol",
+                                    authorAvatarUrl = "",
+                                    state = PrReviewState.APPROVED,
+                                    body = "",
+                                    submittedAt = "1 hour ago",
+                                ),
+                            ),
+                    ),
+                isBusy = false,
+                onAuthorClick = {},
+                onOpenReviewDialog = {},
+                initialExpanded = true,
+            )
+        }
     }
 }
 

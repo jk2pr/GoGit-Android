@@ -164,6 +164,68 @@ class IssuePrDetailViewModel(
         }
     }
 
+    fun submitReview(
+        event: PrReviewEvent,
+        rawBody: String,
+    ) {
+        val body = rawBody.trim()
+        val currentContent = _detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel> ?: return
+        val currentDetail = currentContent.data
+
+        if (!currentDetail.isPullRequest ||
+            currentDetail.state != IssuePrState.OPEN ||
+            (event != PrReviewEvent.COMMENT && currentDetail.viewerDidAuthor) ||
+            (event.requiresBody && body.isEmpty()) ||
+            isActionInFlight()
+        ) {
+            return
+        }
+
+        viewModelScope.launch(dispatchers.main) {
+            _actionStateFlow.value = IssuePrActionState.SubmittingReview
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.submitReview(
+                        pullRequestId = currentDetail.id,
+                        event = event,
+                        body = body,
+                    )
+                }
+            }.onSuccess { submittedReview ->
+                val refreshed =
+                    runCatching {
+                        withContext(dispatchers.io) {
+                            dataSource.fetchDetail(
+                                owner = owner,
+                                repo = repo,
+                                number = number,
+                                isPullRequest = isPullRequest,
+                            )
+                        }
+                    }.getOrNull()
+
+                if (refreshed != null) {
+                    _detailStateFlow.value = UiState.Content(refreshed)
+                } else {
+                    val latest =
+                        (_detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel>)?.data
+                            ?: currentDetail
+                    val updatedReviews =
+                        if (submittedReview.authorLogin.isNotBlank()) {
+                            latest.reviews.filterNot { it.authorLogin == submittedReview.authorLogin } +
+                                submittedReview
+                        } else {
+                            latest.reviews + submittedReview
+                        }
+                    _detailStateFlow.value = UiState.Content(latest.copy(reviews = updatedReviews))
+                }
+                _actionStateFlow.value = IssuePrActionState.Idle
+            }.onFailure { error ->
+                _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
+            }
+        }
+    }
+
     fun clearActionError() {
         if (_actionStateFlow.value is IssuePrActionState.Error) {
             _actionStateFlow.value = IssuePrActionState.Idle
@@ -173,5 +235,6 @@ class IssuePrDetailViewModel(
     private fun isActionInFlight(): Boolean =
         _actionStateFlow.value is IssuePrActionState.SubmittingComment ||
             _actionStateFlow.value is IssuePrActionState.TogglingState ||
-            _actionStateFlow.value is IssuePrActionState.Merging
+            _actionStateFlow.value is IssuePrActionState.Merging ||
+            _actionStateFlow.value is IssuePrActionState.SubmittingReview
 }

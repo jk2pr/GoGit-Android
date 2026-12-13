@@ -460,16 +460,128 @@ class IssuePrDetailViewModelTest {
         assertNull(emptyRollup.toPrChecksRollup())
     }
 
+    @Test
+    fun `submitReview approves PR with optional body and refreshes review decision`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    reviewDecision = PrReviewDecision.REVIEW_REQUIRED
+                    requestedReviewers =
+                        listOf(
+                            PrRequestedReviewer(
+                                displayName = "alice",
+                                avatarUrl = "",
+                                asCodeOwner = true,
+                            ),
+                        )
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 20,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            val initial = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(PrReviewDecision.REVIEW_REQUIRED, initial.reviewDecision)
+            assertEquals(1, initial.requestedReviewers.size)
+
+            viewModel.submitReview(PrReviewEvent.APPROVE, "   ")
+            advanceUntilIdle()
+
+            assertEquals(PrReviewEvent.APPROVE, fake.lastReviewEvent)
+            val updated = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(PrReviewDecision.APPROVED, updated.reviewDecision)
+            assertEquals(1, updated.reviews.size)
+            assertEquals(PrReviewState.APPROVED, updated.reviews.first().state)
+            assertEquals(IssuePrActionState.Idle, viewModel.actionStateFlow.value)
+        }
+
+    @Test
+    fun `submitReview blocks self-approval or empty body when required`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    viewerDidAuthor = true
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 21,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            viewModel.submitReview(PrReviewEvent.APPROVE, "LGTM")
+            advanceUntilIdle()
+            assertNull(fake.lastReviewEvent)
+
+            viewModel.submitReview(PrReviewEvent.REQUEST_CHANGES, "Fix bug")
+            advanceUntilIdle()
+            assertNull(fake.lastReviewEvent)
+
+            viewModel.submitReview(PrReviewEvent.COMMENT, "   ")
+            advanceUntilIdle()
+            assertNull(fake.lastReviewEvent)
+
+            viewModel.submitReview(PrReviewEvent.COMMENT, "Self review note")
+            advanceUntilIdle()
+            assertEquals(PrReviewEvent.COMMENT, fake.lastReviewEvent)
+            val updated = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals("Self review note", updated.reviews.first().body)
+        }
+
+    @Test
+    fun `submitReview failure surfaces error and preserves loaded content`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    reviewError = GitHubApiException("Review submission failed")
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 22,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+
+            viewModel.submitReview(PrReviewEvent.REQUEST_CHANGES, "Needs work")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.detailStateFlow.value is UiState.Content<*>)
+            assertEquals(
+                IssuePrActionState.Error("Review submission failed"),
+                viewModel.actionStateFlow.value,
+            )
+        }
+
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
         var fetchError: Throwable? = null
         var commentError: Throwable? = null
         var mergeError: Throwable? = null
+        var reviewError: Throwable? = null
         var isDraft: Boolean = false
         var mergeable: PrMergeableState = PrMergeableState.MERGEABLE
         var allowedMergeMethods: List<PrMergeMethod> =
             listOf(PrMergeMethod.MERGE, PrMergeMethod.SQUASH, PrMergeMethod.REBASE)
         var checks: PrChecksRollup? = null
+        var viewerDidAuthor: Boolean = false
+        var reviewDecision: PrReviewDecision? = null
+        var requestedReviewers: List<PrRequestedReviewer> = emptyList()
+        val reviews = mutableListOf<PrReviewItem>()
         var lastMergeMethod: PrMergeMethod? = null
+        var lastReviewEvent: PrReviewEvent? = null
         val addedComments = mutableListOf<String>()
 
         override suspend fun fetchDetail(
@@ -498,6 +610,10 @@ class IssuePrDetailViewModelTest {
                 viewerCanMerge = true,
                 allowedMergeMethods = allowedMergeMethods,
                 checks = checks,
+                viewerDidAuthor = viewerDidAuthor,
+                reviewDecision = reviewDecision,
+                requestedReviewers = requestedReviewers,
+                reviews = reviews.toList(),
             )
         }
 
@@ -548,6 +664,38 @@ class IssuePrDetailViewModelTest {
                 viewerCanClose = false,
                 viewerCanReopen = false,
             )
+        }
+
+        override suspend fun submitReview(
+            pullRequestId: String,
+            event: PrReviewEvent,
+            body: String,
+        ): PrReviewItem {
+            reviewError?.let { throw it }
+            lastReviewEvent = event
+            val reviewState =
+                when (event) {
+                    PrReviewEvent.APPROVE -> PrReviewState.APPROVED
+                    PrReviewEvent.REQUEST_CHANGES -> PrReviewState.CHANGES_REQUESTED
+                    PrReviewEvent.COMMENT -> PrReviewState.COMMENTED
+                }
+            if (event == PrReviewEvent.APPROVE) {
+                reviewDecision = PrReviewDecision.APPROVED
+            } else if (event == PrReviewEvent.REQUEST_CHANGES) {
+                reviewDecision = PrReviewDecision.CHANGES_REQUESTED
+            }
+            val item =
+                PrReviewItem(
+                    id = "review-${reviews.size + 1}",
+                    authorLogin = "alice",
+                    authorAvatarUrl = "",
+                    state = reviewState,
+                    body = body,
+                    submittedAt = "just now",
+                )
+            reviews.removeAll { it.authorLogin == item.authorLogin }
+            reviews.add(item)
+            return item
         }
     }
 }

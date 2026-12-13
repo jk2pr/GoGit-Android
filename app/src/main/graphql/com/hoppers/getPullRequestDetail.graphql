@@ -25,6 +25,8 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
             changedFiles
             viewerCanClose
             viewerCanReopen
+            viewerDidAuthor
+            reviewDecision
             author {
                 login
                 avatarUrl
@@ -78,6 +80,39 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+            reviewRequests(first: 20) {
+                nodes {
+                    asCodeOwner
+                    requestedReviewer {
+                        ... on User {
+                            login
+                            avatarUrl
+                        }
+                        ... on Team {
+                            name
+                            combinedSlug
+                            teamAvatarUrl: avatarUrl
+                        }
+                        ... on Bot {
+                            login
+                            avatarUrl
+                        }
+                    }
+                }
+            }
+            latestReviews(first: 20) {
+                nodes {
+                    id
+                    state
+                    body
+                    submittedAt
+                    createdAt
+                    author {
+                        login
+                        avatarUrl
                     }
                 }
             }

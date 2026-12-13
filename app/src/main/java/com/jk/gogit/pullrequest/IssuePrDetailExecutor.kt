@@ -1,7 +1,9 @@
 package com.jk.gogit.pullrequest
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Optional
 import com.hoppers.AddCommentMutation
+import com.hoppers.AddPullRequestReviewMutation
 import com.hoppers.CloseIssueMutation
 import com.hoppers.ClosePullRequestMutation
 import com.hoppers.GetIssueDetailQuery
@@ -14,6 +16,9 @@ import com.hoppers.type.CheckStatusState
 import com.hoppers.type.IssueState
 import com.hoppers.type.MergeableState
 import com.hoppers.type.PullRequestMergeMethod
+import com.hoppers.type.PullRequestReviewDecision
+import com.hoppers.type.PullRequestReviewEvent
+import com.hoppers.type.PullRequestReviewState
 import com.hoppers.type.PullRequestState
 import com.hoppers.type.RepositoryPermission
 import com.hoppers.type.StatusState
@@ -45,6 +50,12 @@ interface IssuePrDetailDataSource {
         pullRequestId: String,
         method: PrMergeMethod,
     ): IssuePrMergeResult
+
+    suspend fun submitReview(
+        pullRequestId: String,
+        event: PrReviewEvent,
+        body: String,
+    ): PrReviewItem
 }
 
 class IssuePrDetailExecutor
@@ -216,6 +227,56 @@ class IssuePrDetailExecutor
                         ?.commit
                         ?.statusCheckRollup
                         ?.toPrChecksRollup(),
+                viewerDidAuthor = pr.viewerDidAuthor,
+                reviewDecision = pr.reviewDecision?.toPrReviewDecision(),
+                requestedReviewers =
+                    pr.reviewRequests
+                        ?.nodes
+                        ?.mapNotNull { node ->
+                            val asCodeOwner = node?.asCodeOwner ?: false
+                            val reviewer = node?.requestedReviewer
+                            reviewer?.onUser?.let {
+                                PrRequestedReviewer(
+                                    displayName = it.login,
+                                    avatarUrl = it.avatarUrl.toString(),
+                                    isTeam = false,
+                                    asCodeOwner = asCodeOwner,
+                                )
+                            } ?: reviewer?.onTeam?.let {
+                                PrRequestedReviewer(
+                                    displayName = it.name,
+                                    avatarUrl = it.teamAvatarUrl?.toString().orEmpty(),
+                                    isTeam = true,
+                                    asCodeOwner = asCodeOwner,
+                                )
+                            } ?: reviewer?.onBot?.let {
+                                PrRequestedReviewer(
+                                    displayName = it.login,
+                                    avatarUrl = it.avatarUrl.toString(),
+                                    isTeam = false,
+                                    asCodeOwner = asCodeOwner,
+                                )
+                            }
+                        }.orEmpty(),
+                reviews =
+                    pr.latestReviews
+                        ?.nodes
+                        ?.mapNotNull { node ->
+                            node?.takeIf { it.state != PullRequestReviewState.PENDING }?.let {
+                                PrReviewItem(
+                                    id = it.id,
+                                    authorLogin = it.author?.login.orEmpty(),
+                                    authorAvatarUrl =
+                                        it.author
+                                            ?.avatarUrl
+                                            ?.toString()
+                                            .orEmpty(),
+                                    state = it.state.toPrReviewState(),
+                                    body = it.body,
+                                    submittedAt = formatTimestamp(it.submittedAt ?: it.createdAt),
+                                )
+                            }
+                        }.orEmpty(),
             )
         }
 
@@ -357,6 +418,65 @@ class IssuePrDetailExecutor
                 viewerCanReopen = pr.viewerCanReopen,
             )
         }
+
+        override suspend fun submitReview(
+            pullRequestId: String,
+            event: PrReviewEvent,
+            body: String,
+        ): PrReviewItem {
+            val apolloEvent =
+                when (event) {
+                    PrReviewEvent.COMMENT -> PullRequestReviewEvent.COMMENT
+                    PrReviewEvent.APPROVE -> PullRequestReviewEvent.APPROVE
+                    PrReviewEvent.REQUEST_CHANGES -> PullRequestReviewEvent.REQUEST_CHANGES
+                }
+            val response =
+                client
+                    .mutation(
+                        AddPullRequestReviewMutation(
+                            pullRequestId = pullRequestId,
+                            event = apolloEvent,
+                            body = Optional.presentIfNotNull(body.takeIf { it.isNotBlank() }),
+                        ),
+                    ).execute()
+            response.exception?.let { throw it }
+
+            val review =
+                response.data?.addPullRequestReview?.pullRequestReview
+                    ?: throw GitHubApiException(
+                        response.errors?.firstOrNull()?.message ?: "Unable to submit pull request review",
+                    )
+
+            return PrReviewItem(
+                id = review.id,
+                authorLogin = review.author?.login.orEmpty(),
+                authorAvatarUrl =
+                    review.author
+                        ?.avatarUrl
+                        ?.toString()
+                        .orEmpty(),
+                state = review.state.toPrReviewState(),
+                body = review.body,
+                submittedAt = formatTimestamp(review.submittedAt ?: review.createdAt),
+            )
+        }
+
+        private fun PullRequestReviewDecision.toPrReviewDecision(): PrReviewDecision? =
+            when (this) {
+                PullRequestReviewDecision.APPROVED -> PrReviewDecision.APPROVED
+                PullRequestReviewDecision.CHANGES_REQUESTED -> PrReviewDecision.CHANGES_REQUESTED
+                PullRequestReviewDecision.REVIEW_REQUIRED -> PrReviewDecision.REVIEW_REQUIRED
+                else -> null
+            }
+
+        private fun PullRequestReviewState.toPrReviewState(): PrReviewState =
+            when (this) {
+                PullRequestReviewState.APPROVED -> PrReviewState.APPROVED
+                PullRequestReviewState.CHANGES_REQUESTED -> PrReviewState.CHANGES_REQUESTED
+                PullRequestReviewState.COMMENTED -> PrReviewState.COMMENTED
+                PullRequestReviewState.DISMISSED -> PrReviewState.DISMISSED
+                else -> PrReviewState.PENDING
+            }
 
         private fun IssueState.toIssuePrState(): IssuePrState =
             when (this) {

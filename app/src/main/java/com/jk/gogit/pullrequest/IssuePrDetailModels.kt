@@ -43,6 +43,54 @@ data class PrChecksRollup(
     val items: List<PrCheckItem>,
 )
 
+enum class PrReviewDecision(
+    val label: String,
+) {
+    APPROVED("Approved"),
+    CHANGES_REQUESTED("Changes requested"),
+    REVIEW_REQUIRED("Review required"),
+}
+
+enum class PrReviewState(
+    val label: String,
+) {
+    APPROVED("Approved"),
+    CHANGES_REQUESTED("Changes requested"),
+    COMMENTED("Commented"),
+    DISMISSED("Dismissed"),
+    PENDING("Pending"),
+}
+
+enum class PrReviewEvent(
+    val label: String,
+    val description: String,
+    val requiresBody: Boolean,
+) {
+    COMMENT("Comment", "Submit general feedback without explicit approval.", requiresBody = true),
+    APPROVE("Approve", "Submit feedback and approve merging these changes.", requiresBody = false),
+    REQUEST_CHANGES(
+        "Request changes",
+        "Submit feedback that must be addressed before merging.",
+        requiresBody = true,
+    ),
+}
+
+data class PrRequestedReviewer(
+    val displayName: String,
+    val avatarUrl: String,
+    val isTeam: Boolean = false,
+    val asCodeOwner: Boolean = false,
+)
+
+data class PrReviewItem(
+    val id: String,
+    val authorLogin: String,
+    val authorAvatarUrl: String,
+    val state: PrReviewState,
+    val body: String,
+    val submittedAt: String,
+)
+
 data class IssuePrLabel(
     val name: String,
     val colorHex: String,
@@ -82,6 +130,10 @@ data class IssuePrDetailUiModel(
     val viewerCanMerge: Boolean = false,
     val allowedMergeMethods: List<PrMergeMethod> = emptyList(),
     val checks: PrChecksRollup? = null,
+    val viewerDidAuthor: Boolean = false,
+    val reviewDecision: PrReviewDecision? = null,
+    val requestedReviewers: List<PrRequestedReviewer> = emptyList(),
+    val reviews: List<PrReviewItem> = emptyList(),
 )
 
 data class IssuePrStateUpdate(
@@ -106,6 +158,8 @@ sealed interface IssuePrActionState {
     data object TogglingState : IssuePrActionState
 
     data object Merging : IssuePrActionState
+
+    data object SubmittingReview : IssuePrActionState
 
     data class Error(
         val message: String,
