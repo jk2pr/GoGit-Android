@@ -128,17 +128,20 @@ fun HomeScreen() {
                                         navController.navigate(AppScreens.USERPROFILE.route)
                                     },
                                     onRepoClick = { url ->
-                                        val a = url.split("/")
-                                        val owner = a[4]
-                                        val repo = a[5]
-                                        navController.currentBackStackEntry
-                                            ?.savedStateHandle
-                                            ?.let { s ->
-                                                s[AppScreens.USERPROFILE.route] = owner
-                                                s[AppScreens.REPODETAIL.route] = repo
-                                            }
+                                        val parts = url.trimEnd('/').split("/")
+                                        val owner = parts.getOrNull(4).orEmpty()
+                                        val repo = parts.getOrNull(5).orEmpty()
+                                        if (owner.isNotBlank() && repo.isNotBlank()) {
+                                            navController.currentBackStackEntry
+                                                ?.savedStateHandle
+                                                ?.let { s ->
+                                                    s.remove<Any>(AppScreens.REPOLIST.route)
+                                                    s[AppScreens.USERPROFILE.route] = owner
+                                                    s[AppScreens.REPODETAIL.route] = repo
+                                                }
 
-                                        navController.navigate(AppScreens.REPODETAIL.route)
+                                            navController.navigate(AppScreens.REPODETAIL.route)
+                                        }
                                     },
                                 )
                             }

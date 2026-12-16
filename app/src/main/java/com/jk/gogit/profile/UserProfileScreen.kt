@@ -37,11 +37,13 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun UserProfileScreen() {
     val localNavController = LocalNavController.current
+    val previousSavedState =
+        remember { localNavController.previousBackStackEntry?.savedStateHandle }
     val login =
-        (
-            localNavController.previousBackStackEntry?.savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)
-                ?: AuthManager.getLogin()
-        )!!
+        remember(previousSavedState) {
+            previousSavedState?.get<String>(AppScreens.USERPROFILE.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
     val viewModel = koinViewModel<UserProfileViewModel>(parameters = { parametersOf(login) })
     val scrollState = rememberScrollState()
     val title = remember { mutableStateOf("") }
@@ -77,26 +79,28 @@ fun UserProfileScreen() {
                                 .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
                     ) {
-                        UserProfileHeader(
-                            data = overViewTabData.user!!,
-                            onFollow = { viewerIsFollowing ->
-                                if (viewerIsFollowing) {
-                                    // if following
-                                    viewModel.setState(
-                                        UserProfileViewModel.MainState.UnFollowEvent(
-                                            overViewTabData.user.id,
-                                        ),
-                                    )
-                                } else {
-                                    // Not following
-                                    viewModel.setState(
-                                        UserProfileViewModel.MainState.FollowEvent(
-                                            overViewTabData.user.id,
-                                        ),
-                                    )
-                                }
-                            },
-                        )
+                        overViewTabData.user?.let { user ->
+                            UserProfileHeader(
+                                data = user,
+                                onFollow = { viewerIsFollowing ->
+                                    if (viewerIsFollowing) {
+                                        // if following
+                                        viewModel.setState(
+                                            UserProfileViewModel.MainState.UnFollowEvent(
+                                                user.id,
+                                            ),
+                                        )
+                                    } else {
+                                        // Not following
+                                        viewModel.setState(
+                                            UserProfileViewModel.MainState.FollowEvent(
+                                                user.id,
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
 
                         OverViewTab(overViewTabData = overViewTabData) { ownerName, repoName, defaultBranch ->
                             localNavController.currentBackStackEntry

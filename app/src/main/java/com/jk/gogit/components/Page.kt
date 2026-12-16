@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
@@ -127,11 +128,17 @@ private fun AppBar(
 @Composable
 private fun NavigationIcon(navController: NavController) {
     IconButton(
-        onClick = { navController.popBackStack() },
+        onClick = {
+            if (navController.previousBackStackEntry != null &&
+                navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+            ) {
+                navController.popBackStack()
+            }
+        },
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "",
+            contentDescription = "Back",
         )
     }
 }

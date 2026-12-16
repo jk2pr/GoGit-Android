@@ -3,9 +3,11 @@ package com.jk.gogit.repos
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
@@ -14,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,14 +42,29 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun RepositoryListScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = (localNavyController.previousBackStackEntry?.savedStateHandle)
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.REPOLIST.route)
-            ?: AuthManager.getLogin()!!
-    val isStarred = savedStateHandle?.get<Boolean>(AppScreens.USERPROFILE.route) ?: false
-    val isOrg = savedStateHandle?.get<Boolean>(AppScreens.REPODETAIL.route) ?: false
-    val filter = savedStateHandle?.get<String>(NavigationArgs.FILTER) ?: ""
-    val repoName = savedStateHandle?.get<String>(NavigationArgs.REPO_NAME) ?: ""
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPOLIST.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
+    val isStarred =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<Boolean>(AppScreens.USERPROFILE.route) ?: false
+        }
+    val isOrg =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<Boolean>(AppScreens.REPODETAIL.route) ?: false
+        }
+    val filter =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.FILTER).orEmpty()
+        }
+    val repoName =
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
+        }
 
     val viewModel =
         koinViewModel<RepoListViewModel>(parameters = {
@@ -87,7 +105,7 @@ fun RepositoryListScreen() {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .padding(8.dp),
+                            .padding(horizontal = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
                     ) {
                         if (filter.isEmpty()) {
@@ -96,7 +114,13 @@ fun RepositoryListScreen() {
                                 viewModel.setState(RepoListViewModel.MainState.FilterEvent(language))
                             }
                         }
-                        LazyColumn {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding(),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                        ) {
                             items(nodes.size) {
                                 if (it > 0) HorizontalDivider()
                                 nodes[it]?.let { nodes ->

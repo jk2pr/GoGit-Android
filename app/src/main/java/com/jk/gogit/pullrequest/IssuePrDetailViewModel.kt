@@ -223,7 +223,27 @@ class IssuePrDetailViewModel(
                         } else {
                             latest.reviews + submittedReview
                         }
-                    _detailStateFlow.value = UiState.Content(latest.copy(reviews = updatedReviews))
+                    val updatedComments =
+                        if (submittedReview.body.isNotBlank()) {
+                            latest.comments +
+                                IssuePrComment(
+                                    id = "review-${submittedReview.id}",
+                                    body = submittedReview.body,
+                                    createdAt = submittedReview.submittedAt,
+                                    authorLogin = submittedReview.authorLogin,
+                                    authorAvatarUrl = submittedReview.authorAvatarUrl,
+                                    badge = "Review · ${submittedReview.state.label}",
+                                )
+                        } else {
+                            latest.comments
+                        }
+                    _detailStateFlow.value =
+                        UiState.Content(
+                            latest.copy(
+                                comments = updatedComments,
+                                reviews = updatedReviews,
+                            ),
+                        )
                 }
                 _mutationCountFlow.value += 1
                 _actionStateFlow.value = IssuePrActionState.Idle

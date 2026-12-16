@@ -1,28 +1,39 @@
 package com.jk.gogit.repositorydetails.tree
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hoppers.GetRepositoryTreeQuery
 import com.jk.gogit.R
@@ -38,62 +49,117 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun RepoTreeScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = localNavyController.previousBackStackEntry?.savedStateHandle
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.USERPROFILE.route).orEmpty()
+        }
     val repoName =
-        savedStateHandle.get<String>(AppScreens.REPODETAIL.route)!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
+        }
     val branch =
-        savedStateHandle.get<String>(AppScreens.REPOLIST.route)
+        remember(savedStateHandle) {
+            savedStateHandle
+                ?.get<String>(AppScreens.REPOLIST.route)
+                ?.takeIf { it.isNotBlank() && it != "null" }
+                ?: "HEAD"
+        }
+    if (login.isBlank() || repoName.isBlank()) {
+        Page(title = { Text(text = "Files") }) {
+            OfflineError(message = "Repository files are unavailable.")
+        }
+        return
+    }
     val data = remember { mutableStateListOf<GetRepositoryTreeQuery.Entry>() }
     val filePath = remember { mutableStateListOf<PathToFile>() }
-    var currentPath = "$branch:"
+    var currentPath by rememberSaveable(login, repoName, branch) { mutableStateOf("$branch:") }
     val viewModel =
         koinViewModel<RepoTreeViewModel>(parameters = { parametersOf(login, repoName, "$branch:") })
+    val result = viewModel.userListStateFlow.collectAsState().value
+
+    LaunchedEffect(result) {
+        if (result is UiState.Content<*>) {
+            val d = result.data as PathToFile
+            data.clear()
+            data.addAll(d.file)
+            val existingIndex = filePath.indexOfFirst { it.path == d.path }
+            if (existingIndex >= 0) {
+                filePath.removeRange(existingIndex + 1, filePath.size)
+                filePath[existingIndex] = d
+            } else {
+                filePath.add(d)
+            }
+            currentPath = d.path
+        }
+    }
 
     val onPathSelected: (PathToFile) -> Unit = { p ->
-        // filePath.clear()
         val index = filePath.indexOf(p)
-        filePath.removeRange(index + 1, filePath.size)
-        currentPath = p.path
-        data.clear()
-        data.addAll(p.file)
+        if (index >= 0) {
+            filePath.removeRange(index + 1, filePath.size)
+            currentPath = p.path
+            data.clear()
+            data.addAll(p.file)
+        }
     }
     val onFolderSelected: (GetRepositoryTreeQuery.Entry) -> Unit = { tree ->
-
         if (tree.type == "tree") {
-            val delimiters = if (currentPath.last() == ':') "" else "/"
-            currentPath = (currentPath + delimiters + tree.name)
-            viewModel.setState(
-                RepoTreeViewModel.MainState.RefreshEvent(currentPath),
-            )
+            val delimiters = if (currentPath.lastOrNull() == ':') "" else "/"
+            val nextPath = "$currentPath$delimiters${tree.name}"
+            val cached = filePath.firstOrNull { it.path == nextPath }
+            if (cached != null) {
+                onPathSelected(cached)
+            } else {
+                currentPath = nextPath
+                viewModel.setState(
+                    RepoTreeViewModel.MainState.RefreshEvent(nextPath),
+                )
+            }
         } else {
+            val activePath = filePath.lastOrNull()?.path ?: currentPath
             localNavyController.currentBackStackEntry?.savedStateHandle?.let {
                 it[NavigationArgs.FILE_NAME] = tree.name
                 it[NavigationArgs.FILE_CONTENT] = tree.`object`?.onBlob?.text
+                it[NavigationArgs.USER_NAME] = login
+                it[NavigationArgs.REPO_NAME] = repoName
+                it[NavigationArgs.FILTER] = activePath
             }
             localNavyController.navigate(AppScreens.FILECONTENT.route)
         }
     }
 
     Page(title = { Text(text = "Files") }) {
-        Form(
-            filePath = filePath,
-            data = data,
-            onPathSelected = onPathSelected,
-            onFolderSelected = onFolderSelected,
-        )
-        when (val result = viewModel.userListStateFlow.collectAsState().value) {
-            is UiState.Loading -> {}
-            is UiState.Empty -> {}
-            is UiState.Error -> OfflineError(message = result.message)
-            is UiState.Content<*> -> {
-                val d = result.data as PathToFile
-                data.apply {
-                    clear()
-                    addAll(d.file)
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (result is UiState.Loading && data.isNotEmpty()) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            when {
+                result is UiState.Error && data.isEmpty() -> {
+                    OfflineError(message = result.message)
                 }
-                filePath.add(d)
+
+                result is UiState.Loading && data.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                else -> {
+                    if (result is UiState.Error) {
+                        OfflineError(message = result.message)
+                    }
+                    Form(
+                        filePath = filePath,
+                        data = data,
+                        onPathSelected = onPathSelected,
+                        onFolderSelected = onFolderSelected,
+                    )
+                }
             }
         }
     }
@@ -101,12 +167,12 @@ fun RepoTreeScreen() {
 
 @Composable
 private fun Form(
-    filePath: MutableList<PathToFile>,
+    filePath: List<PathToFile>,
     data: List<GetRepositoryTreeQuery.Entry>,
     onPathSelected: (PathToFile) -> Unit,
     onFolderSelected: (GetRepositoryTreeQuery.Entry) -> Unit,
 ) {
-    if (data.isEmpty()) return
+    if (filePath.isEmpty() && data.isEmpty()) return
     Column(
         modifier =
             Modifier
@@ -114,65 +180,97 @@ private fun Form(
                 .fillMaxSize(),
         horizontalAlignment = Alignment.Start,
     ) {
-        LazyRow {
-            items(filePath.size) {
-                val path = filePath[it]
+        LazyRow(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(filePath.size) { index ->
+                val path = filePath[index]
+                val relativePath = path.path.substringAfter(":", "")
+                val label =
+                    if (relativePath.isEmpty()) {
+                        "/"
+                    } else {
+                        relativePath.substringAfterLast("/")
+                    }
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier =
-                        Modifier.clickable {
-                            onPathSelected(path)
-                        },
+                        Modifier
+                            .clickable {
+                                onPathSelected(path)
+                            }.padding(horizontal = 4.dp, vertical = 6.dp),
                 ) {
-                    val branch = path.path.split(":").first()
-                    val t = path.path.replace("$branch:", "")
-                    Text(text = t.split("/").lastOrNull() ?: t)
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_chevron_right_white_24dp),
-                        contentDescription = "separator",
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (index < filePath.lastIndex || relativePath.isEmpty()) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right_white_24dp),
+                            contentDescription = "separator",
+                        )
+                    }
                 }
             }
         }
         Spacer(modifier = Modifier.size(8.dp))
-        OutlinedCard(
-            modifier = Modifier.padding(vertical = 8.dp),
-        ) {
-            LazyColumn(
-                contentPadding = PaddingValues(4.dp),
+        if (data.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Empty directory",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            OutlinedCard(
                 modifier =
                     Modifier
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(vertical = 8.dp)
+                        .navigationBarsPadding(),
             ) {
-                items(data.size) { index ->
-                    if (index > 0) {
-                        // Add a line as a separator
-                        HorizontalDivider()
-                    }
-                    data[index].let { tree ->
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp)
-                                    .clickable {
-                                        onFolderSelected(tree)
-                                    },
-                        ) {
-                            Icon(
-                                painter =
-                                    painterResource(
-                                        if (tree.type == "tree") {
-                                            R.drawable.folder_svgrepo_com
-                                        } else {
-                                            R.drawable.ic_file_black_24dp
+                LazyColumn(
+                    contentPadding = PaddingValues(4.dp),
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    items(data.size) { index ->
+                        if (index > 0) {
+                            HorizontalDivider()
+                        }
+                        data[index].let { tree ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp)
+                                        .clickable {
+                                            onFolderSelected(tree)
                                         },
-                                    ),
-                                tint = Color(android.graphics.Color.parseColor("#FFC36E")),
-                                contentDescription = "Icon",
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(text = tree.name)
+                            ) {
+                                Icon(
+                                    painter =
+                                        painterResource(
+                                            if (tree.type == "tree") {
+                                                R.drawable.folder_svgrepo_com
+                                            } else {
+                                                R.drawable.ic_file_black_24dp
+                                            },
+                                        ),
+                                    tint = Color(android.graphics.Color.parseColor("#FFC36E")),
+                                    contentDescription = "Icon",
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(text = tree.name)
+                            }
                         }
                     }
                 }

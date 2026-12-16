@@ -1,7 +1,9 @@
 package com.jk.gogit.organisation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,10 +33,13 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun OrgListScreen() {
     val localNavyController = LocalNavController.current
-    val savedStateHandle = (localNavyController.previousBackStackEntry?.savedStateHandle)
+    val savedStateHandle =
+        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
     val login =
-        savedStateHandle?.get<String>(AppScreens.ORGLIST.route)
-            ?: AuthManager.getLogin()!!
+        remember(savedStateHandle) {
+            savedStateHandle?.get<String>(AppScreens.ORGLIST.route)
+                ?: AuthManager.getLogin().orEmpty()
+        }
 
     val viewModel = koinViewModel<OrgListViewModel>(parameters = { parametersOf(login) })
     Page(title = { Text(text = "Organizations") }) {
@@ -61,7 +67,13 @@ fun OrgListScreen() {
                             .fillMaxSize()
                             .padding(horizontal = 16.dp),
                     ) {
-                        LazyColumn {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding(),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                        ) {
                             items(nodes.size) {
                                 if (it > 0) HorizontalDivider()
                                 nodes[it]?.let { nodes ->

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import com.jk.gogit.navigation.AppScreens
 @Composable
 fun RepositoryItem(repo: Repos) {
     val localNavController = LocalNavController.current
+    val languageName = repo.primaryLanguage?.name?.takeIf { it.isNotBlank() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
@@ -64,15 +66,19 @@ fun RepositoryItem(repo: Repos) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ColoredBullet(repo.primaryLanguage?.color)
-            Text(
-                text = repo.primaryLanguage?.name ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 4.dp),
-            )
+            if (languageName != null) {
+                ColoredBullet(repo.primaryLanguage?.color)
+                Text(
+                    text = languageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

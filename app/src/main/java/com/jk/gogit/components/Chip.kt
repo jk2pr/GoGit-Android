@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hoppers.type.SearchType
@@ -19,10 +15,9 @@ import com.hoppers.type.SearchType
 fun Chip(
     modifier: Modifier = Modifier,
     types: List<SearchType>,
+    selectedType: SearchType = types.first(),
     onTypeSelected: (SearchType) -> Unit = {},
 ) {
-    var selectedType by remember { mutableStateOf(types.first()) }
-
     Row(
         modifier =
             modifier
@@ -31,7 +26,6 @@ fun Chip(
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         types.forEach { type ->
-
             val isSelected = selectedType == type
             FilterChip(
                 label = {
@@ -42,7 +36,6 @@ fun Chip(
                 },
                 selected = isSelected,
                 onClick = {
-                    selectedType = type
                     onTypeSelected(type)
                 },
             )

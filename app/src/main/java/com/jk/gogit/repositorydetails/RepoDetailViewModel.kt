@@ -2,6 +2,7 @@ package com.jk.gogit.repositorydetails
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hoppers.GetRepoDetailsQuery
 import com.jk.gogit.DispatcherProvider
 import com.jk.gogit.UiState
 import com.jk.gogit.extensions.printifyMessage
@@ -18,16 +19,31 @@ class RepoDetailViewModel(
     private val dispatchers: DispatcherProvider,
     private val login: String,
     private val repo: String,
-    private val path: String,
+    private var path: String,
 ) : ViewModel() {
     private val _userListStateFlow = MutableStateFlow<UiState<Any>>(UiState.Empty)
     val userListStateFlow = _userListStateFlow.asStateFlow()
+
+    private val initialBranch =
+        path
+            .substringBefore(":", "")
+            .takeIf { it.isNotBlank() && it != "HEAD" && it != "null" }
+            .orEmpty()
+    private val _selectedBranchStateFlow = MutableStateFlow(initialBranch)
+    val selectedBranchStateFlow = _selectedBranchStateFlow.asStateFlow()
 
     init {
         setState(MainState.FeedEvent)
     }
 
     fun refresh() {
+        setState(MainState.RefreshEvent)
+    }
+
+    fun switchBranch(branch: String) {
+        if (branch.isBlank() || branch == _selectedBranchStateFlow.value) return
+        _selectedBranchStateFlow.value = branch
+        path = "$branch:README.md"
         setState(MainState.RefreshEvent)
     }
 
@@ -52,6 +68,10 @@ class RepoDetailViewModel(
                     }.flowOn(dispatchers.main)
                         .collect {
                             _userListStateFlow.value = it
+                            val content = (it as? UiState.Content<*>)?.data as? GetRepoDetailsQuery.Repository
+                            if (_selectedBranchStateFlow.value.isBlank() && content != null) {
+                                _selectedBranchStateFlow.value = content.defaultBranchRef?.name.orEmpty()
+                            }
                         }
                 }
 

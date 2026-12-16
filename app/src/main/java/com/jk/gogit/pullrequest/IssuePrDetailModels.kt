@@ -102,6 +102,8 @@ data class IssuePrComment(
     val createdAt: String,
     val authorLogin: String,
     val authorAvatarUrl: String,
+    val badge: String? = null,
+    val contextLabel: String? = null,
 )
 
 data class IssuePrDetailUiModel(

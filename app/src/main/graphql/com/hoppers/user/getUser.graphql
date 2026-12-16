@@ -19,6 +19,13 @@ query GetUser($username: String!) {
         twitterUsername
         location
         url
+        socialAccounts(first: 10) {
+            nodes {
+                displayName
+                provider
+                url
+            }
+        }
         followers {
             totalCount
         }

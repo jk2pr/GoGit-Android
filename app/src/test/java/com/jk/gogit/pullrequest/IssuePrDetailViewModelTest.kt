@@ -3,6 +3,9 @@ package com.jk.gogit.pullrequest
 import com.hoppers.GetPullRequestDetailQuery
 import com.hoppers.type.CheckConclusionState
 import com.hoppers.type.CheckStatusState
+import com.hoppers.type.MergeableState
+import com.hoppers.type.PullRequestReviewState
+import com.hoppers.type.PullRequestState
 import com.hoppers.type.StatusState
 import com.jk.gogit.DispatcherProvider
 import com.jk.gogit.UiState
@@ -613,6 +616,231 @@ class IssuePrDetailViewModelTest {
             advanceUntilIdle()
             assertEquals(5, viewModel.mutationCountFlow.value)
         }
+
+    @Test
+    fun `toConversationComments merges general comments, non-pending reviews, and review thread comments chronologically`() {
+        val pr =
+            samplePullRequest(
+                comments =
+                    listOf(
+                        GetPullRequestDetailQuery.Node1(
+                            id = "c1",
+                            body = "Initial comment",
+                            createdAt = "2026-12-13T01:00:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author1(
+                                    login = "alice",
+                                    avatarUrl = "https://avatars.example/alice",
+                                ),
+                        ),
+                    ),
+                reviews =
+                    listOf(
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r-pending",
+                            state = PullRequestReviewState.PENDING,
+                            body = "Unpublished draft",
+                            submittedAt = null,
+                            createdAt = "2026-12-13T01:30:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "bob",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r-blank-approve",
+                            state = PullRequestReviewState.APPROVED,
+                            body = "   ",
+                            submittedAt = "2026-12-13T01:45:00Z",
+                            createdAt = "2026-12-13T01:45:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "carol",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r-commented",
+                            state = PullRequestReviewState.COMMENTED,
+                            body = "good lets merge this",
+                            submittedAt = "2026-12-13T03:54:07Z",
+                            createdAt = "2026-12-13T03:54:07Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "jk2pr",
+                                    avatarUrl = "https://avatars.example/jk2pr",
+                                ),
+                        ),
+                    ),
+                reviewThreads =
+                    listOf(
+                        GetPullRequestDetailQuery.Node6(
+                            id = "thread-1",
+                            path = "app/Foo.kt",
+                            line = 42,
+                            originalLine = 40,
+                            isOutdated = false,
+                            comments =
+                                GetPullRequestDetailQuery.Comments1(
+                                    nodes =
+                                        listOf(
+                                            GetPullRequestDetailQuery.Node7(
+                                                id = "rc1",
+                                                body = "Rename this helper",
+                                                createdAt = "2026-12-13T02:00:00Z",
+                                                author =
+                                                    GetPullRequestDetailQuery.Author3(
+                                                        login = "bob",
+                                                        avatarUrl = "",
+                                                    ),
+                                            ),
+                                        ),
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node6(
+                            id = "thread-2",
+                            path = "app/Bar.kt",
+                            line = null,
+                            originalLine = 18,
+                            isOutdated = true,
+                            comments =
+                                GetPullRequestDetailQuery.Comments1(
+                                    nodes =
+                                        listOf(
+                                            GetPullRequestDetailQuery.Node7(
+                                                id = "rc2",
+                                                body = "Fixed in latest commit",
+                                                createdAt = "2026-12-13T04:00:00Z",
+                                                author =
+                                                    GetPullRequestDetailQuery.Author3(
+                                                        login = "alice",
+                                                        avatarUrl = "",
+                                                    ),
+                                            ),
+                                        ),
+                                ),
+                        ),
+                    ),
+            )
+
+        val mapped = pr.toConversationComments()
+        assertEquals(4, mapped.size)
+        assertEquals(listOf("c1", "thread-rc1", "review-r-commented", "thread-rc2"), mapped.map { it.id })
+        assertNull(mapped[0].badge)
+        assertNull(mapped[0].contextLabel)
+
+        assertEquals("Review comment", mapped[1].badge)
+        assertEquals("app/Foo.kt:42", mapped[1].contextLabel)
+
+        assertEquals("Review · Commented", mapped[2].badge)
+        assertEquals("good lets merge this", mapped[2].body)
+        assertEquals("jk2pr", mapped[2].authorLogin)
+        assertNull(mapped[2].contextLabel)
+
+        assertEquals("Outdated review comment", mapped[3].badge)
+        assertEquals("app/Bar.kt:18", mapped[3].contextLabel)
+    }
+
+    @Test
+    fun `toLatestReviews includes COMMENTED reviews, skips PENDING, and keeps latest per author`() {
+        val pr =
+            samplePullRequest(
+                reviews =
+                    listOf(
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r1",
+                            state = PullRequestReviewState.COMMENTED,
+                            body = "good lets merge this",
+                            submittedAt = "2026-12-13T01:00:00Z",
+                            createdAt = "2026-12-13T01:00:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "jk2pr",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r2",
+                            state = PullRequestReviewState.APPROVED,
+                            body = "LGTM",
+                            submittedAt = "2026-12-13T02:00:00Z",
+                            createdAt = "2026-12-13T02:00:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "jk2pr",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r3",
+                            state = PullRequestReviewState.COMMENTED,
+                            body = "One question",
+                            submittedAt = "2026-12-13T01:30:00Z",
+                            createdAt = "2026-12-13T01:30:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "bob",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                        GetPullRequestDetailQuery.Node5(
+                            id = "r4",
+                            state = PullRequestReviewState.PENDING,
+                            body = "Draft",
+                            submittedAt = null,
+                            createdAt = "2026-12-13T03:00:00Z",
+                            author =
+                                GetPullRequestDetailQuery.Author2(
+                                    login = "carol",
+                                    avatarUrl = "",
+                                ),
+                        ),
+                    ),
+            )
+
+        val latest = pr.toLatestReviews()
+        assertEquals(2, latest.size)
+        assertEquals("r3", latest[0].id)
+        assertEquals(PrReviewState.COMMENTED, latest[0].state)
+        assertEquals("r2", latest[1].id)
+        assertEquals(PrReviewState.APPROVED, latest[1].state)
+    }
+
+    private fun samplePullRequest(
+        comments: List<GetPullRequestDetailQuery.Node1> = emptyList(),
+        reviews: List<GetPullRequestDetailQuery.Node5> = emptyList(),
+        reviewThreads: List<GetPullRequestDetailQuery.Node6> = emptyList(),
+    ): GetPullRequestDetailQuery.PullRequest =
+        GetPullRequestDetailQuery.PullRequest(
+            id = "pr-39",
+            number = 39,
+            title = "Sample PR",
+            body = "",
+            state = PullRequestState.OPEN,
+            createdAt = "2026-12-13T00:00:00Z",
+            isDraft = false,
+            mergeable = MergeableState.MERGEABLE,
+            merged = false,
+            mergedAt = null,
+            mergedBy = null,
+            baseRefName = "master",
+            headRefName = "feature",
+            additions = 10,
+            deletions = 2,
+            changedFiles = 1,
+            viewerCanClose = true,
+            viewerCanReopen = false,
+            viewerDidAuthor = false,
+            reviewDecision = null,
+            author = null,
+            labels = null,
+            comments = GetPullRequestDetailQuery.Comments(nodes = comments),
+            commits = GetPullRequestDetailQuery.Commits(nodes = emptyList()),
+            reviewRequests = null,
+            reviews = GetPullRequestDetailQuery.Reviews(nodes = reviews),
+            reviewThreads = GetPullRequestDetailQuery.ReviewThreads(nodes = reviewThreads),
+        )
 
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
         var fetchError: Throwable? = null

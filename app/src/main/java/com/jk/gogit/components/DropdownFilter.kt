@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -52,6 +53,28 @@ fun DropdownFilter(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            if (options.isNotEmpty()) {
+                DropdownMenuItem(
+                    onClick = {
+                        selectedOption = null
+                        filterLabel = "Language"
+                        onFilterSelected(null)
+                        expanded = false
+                    },
+                    trailingIcon = {
+                        if (selectedOption == null) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Done Icon",
+                            )
+                        }
+                    },
+                    text = {
+                        Text("All")
+                    },
+                )
+                HorizontalDivider()
+            }
             options.forEach { option ->
                 DropdownMenuItem(
                     onClick = {

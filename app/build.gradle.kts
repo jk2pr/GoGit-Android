@@ -130,9 +130,13 @@ dependencies {
     implementation(libs.connext)
 
     implementation(libs.coil)
+    implementation(libs.coil.svg)
+    implementation(libs.coil.gif)
     implementation(libs.joda.time)
 
-    implementation(libs.markdownview.android)
+    implementation(libs.markdown.renderer.m3)
+    implementation(libs.markdown.renderer.coil2)
+    implementation(libs.markdown.renderer.code)
     implementation(project(":networkmodule"))
     implementation(libs.androidx.ui.text.google.fonts)
 

@@ -4,6 +4,43 @@ query SearchThings($queryString: String!, $type: SearchType!) {
         nodes {
             ... Repos
             ... UserFields
+            ... Org
+            ... on Issue {
+                number
+                title
+                issueState: state
+                createdAt
+                author {
+                    login
+                }
+                repository {
+                    name
+                    owner {
+                        login
+                    }
+                }
+                comments {
+                    totalCount
+                }
+            }
+            ... on PullRequest {
+                number
+                title
+                prState: state
+                createdAt
+                author {
+                    login
+                }
+                repository {
+                    name
+                    owner {
+                        login
+                    }
+                }
+                comments {
+                    totalCount
+                }
+            }
         }
     }
 }
