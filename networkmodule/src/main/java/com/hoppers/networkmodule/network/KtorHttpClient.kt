@@ -25,8 +25,10 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
+import java.util.concurrent.TimeUnit
 
 private const val TIME_OUT = 60_000
+private const val GRAPHQL_TIMEOUT_SECONDS = 30L
 
 
 val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -36,6 +38,9 @@ val apolloClient = ApolloClient.Builder()
     .serverUrl("https://api.github.com/graphql")
     .okHttpClient(
         OkHttpClient.Builder()
+            .connectTimeout(GRAPHQL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(GRAPHQL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(GRAPHQL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(AuthorizationInterceptor())
             .addInterceptor(loggingInterceptor)
             .build()

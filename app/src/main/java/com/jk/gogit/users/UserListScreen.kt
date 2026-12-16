@@ -1,8 +1,10 @@
 package com.jk.gogit.users
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,7 +65,12 @@ fun UserListScreen() {
                 val items = result.data as List<*>
                 LazyColumn(
                     verticalArrangement = Arrangement.Top,
-                    modifier = Modifier.padding(8.dp).fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 8.dp)
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     items(items.size) { index ->
                         if (index > 0) {

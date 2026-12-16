@@ -44,6 +44,7 @@ class UserProfileExecutor
             var pinnedRepos: List<Repos> = emptyList()
             var popularRepos: List<Repos> = emptyList()
             var pinnedGists: List<GistFields> = emptyList()
+            var orderedPinnedItems: List<OverViewTabData.OverViewScreenData.OverViewItem> = emptyList()
 
             client
                 .query(GetUserPinnedItemsQuery(login))
@@ -72,26 +73,38 @@ class UserProfileExecutor
                                     )
                                 }.orEmpty()
                     } else {
+                        orderedPinnedItems =
+                            pinnedItems.nodes.mapNotNull { node ->
+                                node?.repos?.let { repo ->
+                                    OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository(
+                                        repo.copy(
+                                            updatedAt =
+                                                repo.updatedAt
+                                                    .toString()
+                                                    .toDate()
+                                                    .formatDateRelativeToToday(),
+                                        ),
+                                    )
+                                } ?: node?.gistFields?.let { gist ->
+                                    OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist(
+                                        gist.copy(
+                                            updatedAt =
+                                                gist.updatedAt
+                                                    .toString()
+                                                    .toDate()
+                                                    .formatDateRelativeToToday(),
+                                        ),
+                                    )
+                                }
+                            }
                         pinnedRepos =
-                            pinnedItems.nodes.mapNotNull {
-                                it?.repos?.copy(
-                                    updatedAt =
-                                        it.repos.updatedAt
-                                            .toString()
-                                            .toDate()
-                                            .formatDateRelativeToToday(),
-                                )
-                            }
+                            orderedPinnedItems
+                                .filterIsInstance<OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository>()
+                                .map { it.repo }
                         pinnedGists =
-                            pinnedItems.nodes.mapNotNull {
-                                it?.gistFields?.copy(
-                                    updatedAt =
-                                        it.gistFields.updatedAt
-                                            .toString()
-                                            .toDate()
-                                            .formatDateRelativeToToday(),
-                                )
-                            }
+                            orderedPinnedItems
+                                .filterIsInstance<OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist>()
+                                .map { it.gist }
                     }
                 }
 
@@ -102,6 +115,7 @@ class UserProfileExecutor
                 popularRepos = popularRepos,
                 html = html,
                 listType = listType,
+                orderedPinnedItems = orderedPinnedItems,
             )
         }
 

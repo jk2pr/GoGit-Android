@@ -2,15 +2,15 @@ package com.jk.gogit.repositorydetails.commits
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,31 +76,28 @@ fun CommitListScreen() {
             is UiState.Error -> OfflineError(message = result.message)
             is UiState.Empty -> {}
             is UiState.Content<*> -> {
-                val commits = result.data as List<*>
+                @Suppress("UNCHECKED_CAST")
+                val commits = result.data as List<CommitData>
                 if (commits.isEmpty()) {
                     Text(
-                        text = "No repositories found",
+                        text = "No commits found",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxSize(),
                         textAlign = TextAlign.Center,
                     )
                 } else {
                     LazyColumn(
-                        Modifier.fillMaxSize(),
+                        Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
                         verticalArrangement = Arrangement.Top,
-                        // contentPadding = PaddingValues(vertical = 8.dp)
+                        contentPadding = PaddingValues(vertical = 8.dp),
                     ) {
-                        commits.forEach { data ->
-                            val commitData = data as CommitData
-
-                            val com = commitData.commits
-                            items(com.size) { index ->
-                                if (index > 0) {
-                                    // Add a line as a separator
-                                    HorizontalDivider()
-                                }
-                                CommitsItem(commitData)
-                            }
+                        itemsIndexed(
+                            items = commits,
+                            key = { _, item -> item.date },
+                        ) { _, commitData ->
+                            CommitsItem(commitData)
                         }
                     }
                 }
@@ -109,57 +107,92 @@ fun CommitListScreen() {
 }
 
 @Composable
-private fun CommitsItem(commit: CommitData) {
+private fun CommitsItem(commitGroup: CommitData) {
     OutlinedCard(
-        //  border = BorderStroke(DividerDefaults.Thickness, DividerDefaults.color),
         modifier =
             Modifier
-                .padding(8.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .fillMaxWidth(),
     ) {
         Column {
             Text(
-                text = commit.date,
+                text = commitGroup.date,
                 style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier =
                     Modifier
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(10.dp),
             )
 
             Column {
-                val modifier =
-                    Modifier
-                        // .fillMaxWidth()
-                        .padding(8.dp)
-                commit.commits.forEach { commit ->
-                    Text(
-                        text = commit?.description.orEmpty(),
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = modifier,
-                    )
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
-                        Text(
-                            text = commit?.message.orEmpty(),
-                            modifier = modifier.widthIn(max = 220.dp),
-                        )
+                commitGroup.commits.filterNotNull().forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider()
+                    }
+                    val headline = item.description.ifBlank { item.message }.trim()
+                    val body =
+                        item.message
+                            .trim()
+                            .removePrefix(item.description.trim())
+                            .trim()
+                    val shortSha =
+                        item.oid
+                            .toString()
+                            .trim()
+                            .take(7)
 
-                        Text(
-                            modifier =
-                                modifier
-                                    .align(Alignment.TopEnd),
-                            style = MaterialTheme.typography.labelMedium,
-                            text =
-                                commit
-                                    ?.oid
-                                    .toString()
-                                    .trim()
-                                    .substring(0, 7),
-                        )
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = headline,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (shortSha.isNotEmpty()) {
+                                Text(
+                                    text = shortSha,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ),
+                                )
+                            }
+                        }
+                        if (body.isNotEmpty()) {
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val authorName =
+                            item.author
+                                ?.name
+                                ?.trim()
+                                .orEmpty()
+                        if (authorName.isNotEmpty()) {
+                            Text(
+                                text = authorName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

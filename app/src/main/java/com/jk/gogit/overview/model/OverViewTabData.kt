@@ -10,17 +10,23 @@ data class OverViewTabData(
     val org: GetOrganizationDetailQuery.Organization? = null,
     val html: String,
     val listType: String,
-    val pinnedRepos: List<Repos>,
-    val pinnedGists: List<GistFields>,
+    val pinnedRepos: List<Repos> = emptyList(),
+    val pinnedGists: List<GistFields> = emptyList(),
     val popularRepos: List<Repos>,
+    val orderedPinnedItems: List<OverViewScreenData.OverViewItem> = emptyList(),
 ) {
     fun toOverViewScreenData(): OverViewScreenData {
-        val pinnedRepoItems =
-            pinnedRepos.map { OverViewScreenData.OverViewItem.PinnedRepository(it) }
-        val pinnedGistItems = pinnedGists.map { OverViewScreenData.OverViewItem.PinnedGist(it) }
+        val pinnedItems =
+            orderedPinnedItems.ifEmpty {
+                val pinnedRepoItems =
+                    pinnedRepos.map { OverViewScreenData.OverViewItem.PinnedRepository(it) }
+                val pinnedGistItems =
+                    pinnedGists.map { OverViewScreenData.OverViewItem.PinnedGist(it) }
+                pinnedRepoItems + pinnedGistItems
+            }
         val popularRepoItems =
             popularRepos.map { OverViewScreenData.OverViewItem.PopularRepository(it) }
-        val allItems = pinnedRepoItems + pinnedGistItems + popularRepoItems
+        val allItems = pinnedItems + popularRepoItems
         return OverViewScreenData(
             user = user,
             org = org,

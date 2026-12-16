@@ -30,6 +30,7 @@ import com.jk.gogit.navigation.AppScreens
 @Composable
 fun UserItem(node: UserFields) {
     val navController = LocalNavController.current
+    val displayName = node.name.orEmpty().trim()
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
@@ -56,17 +57,25 @@ fun UserItem(node: UserFields) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = node.name.orEmpty().trim(),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.widthIn(max = 200.dp),
-                )
+                if (displayName.isNotEmpty()) {
+                    Text(
+                        text = displayName,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.widthIn(max = 200.dp),
+                    )
+                }
                 Text(
                     text = node.login,
                     maxLines = 1,
-                    style = MaterialTheme.typography.bodySmall,
+                    overflow = TextOverflow.Ellipsis,
+                    style =
+                        if (displayName.isEmpty()) {
+                            MaterialTheme.typography.labelLarge
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
                 )
             }
             if (!node.bio.isNullOrBlank()) {

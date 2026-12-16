@@ -1,5 +1,6 @@
 package com.jk.gogit.overview
 
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetUserQuery
@@ -42,13 +44,13 @@ import com.hoppers.fragment.GistFields
 import com.hoppers.fragment.Repos
 import com.jk.gogit.R
 import com.jk.gogit.components.ColoredBullet
+import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.overview.model.OverViewTabData
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PopularRepository
-import dev.jeziellago.compose.markdowntext.MarkdownText
 
 @Composable
 fun OverViewTab(
@@ -59,7 +61,8 @@ fun OverViewTab(
 
     val file = overViewTabData.html
     val items = overViewTabData.list
-    if (items.isEmpty() and file.contains("null")) {
+    val hasProfileReadme = file.isNotBlank() && file != "null"
+    if (items.isEmpty() && !hasProfileReadme) {
         Text(text = "Nothing to show")
         return
     }
@@ -121,15 +124,18 @@ fun OverViewTab(
             }
         }
         InfoCard(user = overViewTabData.user!!)
-        if (file.isEmpty() and (file == "null")) return
-        MarkdownText(
-            markdown = file,
-            modifier = Modifier.padding(vertical = 8.dp),
-            style =
-                MaterialTheme.typography.bodyMedium.copy(
-                    color = LocalContentColor.current,
-                ),
-        )
+        if (hasProfileReadme) {
+            val profileOwner = overViewTabData.user.login
+            GoGitMarkdown(
+                markdown = file,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                owner = profileOwner,
+                repo = profileOwner,
+            )
+        }
     }
 }
 
@@ -250,34 +256,49 @@ fun GistItem(
     gist: GistFields,
     modifier: Modifier,
 ) {
+    val context = LocalContext.current
+    val firstFile = gist.files?.firstOrNull()
+    val codePreview = firstFile?.text.orEmpty().trimStart()
+    val gistUrl = gist.url.toString()
+
     ElevatedCard(
         modifier =
             modifier.clickable {
-                // onClick()
+                if (gistUrl.isNotBlank()) {
+                    val intent = Intent(Intent.ACTION_VIEW, gistUrl.toUri())
+                    if (intent.resolveActivity(context.packageManager) != null) {
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
             },
     ) {
         Column(
             modifier = Modifier.padding(8.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text =
-                    gist.files
-                        ?.first()
-                        ?.name
-                        .orEmpty(),
+                text = firstFile?.name.orEmpty(),
                 style = MaterialTheme.typography.labelLarge.merge(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            Text(
-                text =
-                    gist.files
-                        ?.first()
-                        ?.text
-                        .orEmpty(),
-                maxLines = 3,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!gist.description.isNullOrBlank()) {
+                Text(
+                    text = gist.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (codePreview.isNotBlank()) {
+                Text(
+                    text = codePreview,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

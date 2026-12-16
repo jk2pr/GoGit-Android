@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +23,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +43,7 @@ import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.ComposeLocalWrapper
+import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
@@ -54,7 +55,6 @@ import com.jk.gogit.overview.model.OverViewTabData
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PopularRepository
-import dev.jeziellago.compose.markdowntext.MarkdownText
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -97,21 +97,30 @@ fun OrgDetailsScreen() {
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(scrollState)
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
-                    // Header(data = overViewTabData.user)
                     val overViewTabData = result.data as OverViewTabData.OverViewScreenData
                     if (overViewTabData.org == null) return@Page
                     OrgDetailsHeader(data = overViewTabData.org)
 
                     val file = overViewTabData.html
                     val items = overViewTabData.list
-                    if (items.isEmpty() and file.contains("null")) {
+                    if (items.isEmpty() && (file.isBlank() || file == "null")) {
                         Text(text = "Nothing to show")
                         return@Column
                     }
                     val hasPinned = items.any { it is PinnedRepository || it is PinnedGist }
+                    val onRepoClick: (String, String, String) -> Unit = { owner, repoName, branch ->
+                        localNavController.currentBackStackEntry?.savedStateHandle?.let { handle ->
+                            handle[AppScreens.USERPROFILE.route] = owner
+                            handle[AppScreens.REPOLIST.route] = branch
+                            handle[AppScreens.REPODETAIL.route] = repoName
+                        }
+                        localNavController.navigate(AppScreens.REPODETAIL.route)
+                    }
+
                     Column(
                         modifier =
                             Modifier
@@ -152,13 +161,15 @@ fun OrgDetailsScreen() {
                                         PinnedItems(
                                             repo = item.repo,
                                             modifier = itemModifier,
-                                        ) { _, _, _ -> }
+                                            onClick = onRepoClick,
+                                        )
 
                                     is PopularRepository ->
                                         PinnedItems(
                                             repo = item.repo,
                                             modifier = itemModifier,
-                                        ) { _, _, _ -> }
+                                            onClick = onRepoClick,
+                                        )
 
                                     is PinnedGist ->
                                         GistItem(
@@ -193,21 +204,22 @@ fun OrgDetailsScreen() {
                                 localNavController.navigate(AppScreens.REPOLIST.route)
                             }
                         }
-                        if (file == "null") return@Page
-                        MarkdownText(
-                            markdown = file,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            style =
-                                MaterialTheme.typography.bodyMedium.copy(
-                                    color = LocalContentColor.current,
-                                ),
-                        )
+                        if (file.isNotBlank() && file != "null") {
+                            GoGitMarkdown(
+                                markdown = file,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                owner = overViewTabData.org.login,
+                                repo = overViewTabData.org.login,
+                            )
+                        }
 
                         LaunchedEffect(Unit) {
                             scrollState.scrollTo(0)
                             snapshotFlow { scrollState.value }
                                 .collect { scrollOffset ->
-                                    // Change title text based on scroll offset
                                     title.value =
                                         if (scrollOffset > 100) {
                                             overViewTabData.org.name

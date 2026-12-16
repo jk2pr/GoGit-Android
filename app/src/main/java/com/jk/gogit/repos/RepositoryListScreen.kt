@@ -3,9 +3,11 @@ package com.jk.gogit.repos
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,7 +105,7 @@ fun RepositoryListScreen() {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .padding(8.dp),
+                            .padding(horizontal = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
                     ) {
                         if (filter.isEmpty()) {
@@ -112,7 +114,13 @@ fun RepositoryListScreen() {
                                 viewModel.setState(RepoListViewModel.MainState.FilterEvent(language))
                             }
                         }
-                        LazyColumn {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding(),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                        ) {
                             items(nodes.size) {
                                 if (it > 0) HorizontalDivider()
                                 nodes[it]?.let { nodes ->

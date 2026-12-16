@@ -63,10 +63,16 @@ data class Feed(
     fun getEventName(): String =
         when (type) {
             "CreateEvent" ->
-                "created a repository"
+                when (val refType = payload?.refType) {
+                    null, "", "repository" -> "created a repository"
+                    else -> "created a $refType"
+                }
 
             "DeleteEvent" ->
-                "deleted a repository"
+                when (val refType = payload?.refType) {
+                    null, "" -> "deleted a repository"
+                    else -> "deleted a $refType"
+                }
 
             "MemberEvent" ->
                 "added a member to repository"
@@ -78,19 +84,46 @@ data class Feed(
                 "forked a repository"
 
             "WatchEvent" ->
-                "${payload?.action} watching a repository"
+                if (!payload?.action.isNullOrBlank()) {
+                    "${payload.action} watching a repository"
+                } else {
+                    "starred a repository"
+                }
 
             "PushEvent" ->
                 "pushed to a repository"
 
             "PullRequestEvent" ->
-                "Closed pull request"
+                "${payload?.action?.takeIf { it.isNotBlank() } ?: "updated"} a pull request"
+
+            "PullRequestReviewEvent" ->
+                "reviewed a pull request"
+
+            "PullRequestReviewCommentEvent" ->
+                "commented on a pull request review"
+
+            "IssuesEvent" ->
+                "${payload?.action?.takeIf { it.isNotBlank() } ?: "updated"} an issue"
+
+            "IssueCommentEvent" ->
+                "commented on an issue"
+
+            "CommitCommentEvent" ->
+                "commented on a commit"
 
             "PublicEvent" ->
-                "Made public"
+                "made repository public"
 
             else -> {
                 type
+                    .removeSuffix("Event")
+                    .replace(CAMEL_CASE_REGEX, "$1 $2")
+                    .lowercase()
+                    .ifBlank { type }
             }
         }
+
+    private companion object {
+        val CAMEL_CASE_REGEX = Regex("([a-z])([A-Z])")
+    }
 }

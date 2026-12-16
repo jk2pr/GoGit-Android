@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
@@ -58,9 +57,9 @@ import androidx.core.graphics.toColorInt
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetRepoDetailsQuery
-import com.hoppers.type.IssueState
 import com.jk.gogit.R
 import com.jk.gogit.UiState
+import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.TitleText
@@ -68,7 +67,6 @@ import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.overview.InfoRow
-import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -122,12 +120,22 @@ fun RepoDetailScreen() {
     val scrollState = rememberScrollState()
     val titleKey = remember { mutableStateOf("") }
     val titleValue = remember { mutableStateOf("") }
+    val selectedBranch by viewModel.selectedBranchStateFlow.collectAsState()
 
     Page(
         title = {
             Column {
-                Text(text = titleKey.value)
-                TitleText(title = titleValue.value)
+                if (titleKey.value.isNotEmpty()) {
+                    Text(
+                        text = titleKey.value,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (titleValue.value.isNotEmpty()) {
+                    TitleText(title = titleValue.value)
+                }
             }
         },
     ) {
@@ -137,16 +145,24 @@ fun RepoDetailScreen() {
 
             is UiState.Content<*> -> {
                 val repo = result.data as GetRepoDetailsQuery.Repository
+                val effectiveBranch = selectedBranch.ifBlank { repo.defaultBranchRef?.name.orEmpty() }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
                     modifier =
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(scrollState)
-                            .padding(8.dp),
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     RepoDetailHeader(repo = repo)
-                    RepoDetail(repo = repo)
+                    RepoDetail(
+                        repo = repo,
+                        selectedBranch = effectiveBranch,
+                        onBranchSelected = { branch ->
+                            viewModel.switchBranch(branch)
+                        },
+                    )
                 }
                 LaunchedEffect(Unit) {
                     scrollState.scrollTo(0)
@@ -163,7 +179,12 @@ fun RepoDetailScreen() {
                 }
             }
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.refresh() },
+                )
+
             is UiState.Empty -> {}
         }
     }
@@ -171,22 +192,24 @@ fun RepoDetailScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
+fun RepoDetail(
+    repo: GetRepoDetailsQuery.Repository,
+    selectedBranch: String,
+    onBranchSelected: (String) -> Unit,
+) {
     val localNavController = LocalNavController.current
     val savedStateHandle =
         remember { localNavController.currentBackStackEntry?.savedStateHandle }
     val modalSheetState = rememberModalBottomSheetState()
+    val coroutineScope = rememberCoroutineScope()
     var isSheetOpen by rememberSaveable { mutableStateOf(false) }
-    val selectedBranch = remember { mutableStateOf(repo.defaultBranchRef?.name.orEmpty()) }
+
     OutlinedCard {
         InfoRow(
             iconId = R.drawable.issue_opened_16,
             label = "Issue",
-            count = repo.issues.allIssues?.count { it?.state == IssueState.OPEN },
+            count = repo.issues.totalCount,
         ) {
-            if (repo.issues.allIssues.isNullOrEmpty()) {
-                return@InfoRow
-            }
             savedStateHandle?.let {
                 it[NavigationArgs.USER_NAME] = repo.owner.login
                 it[NavigationArgs.REPO_NAME] = repo.name
@@ -198,11 +221,8 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
         InfoRow(
             iconId = R.drawable.git_pull_request_merge,
             label = "Pull Requests",
-            count = repo.pullRequests.pr?.size,
+            count = repo.pullRequests.totalCount,
         ) {
-            if (repo.pullRequests.pr.isNullOrEmpty()) {
-                return@InfoRow
-            }
             savedStateHandle?.let {
                 it[NavigationArgs.USER_NAME] = repo.owner.login
                 it[NavigationArgs.REPO_NAME] = repo.name
@@ -241,24 +261,6 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                 localNavController.navigate(AppScreens.REPOLIST.route)
             }
         }
-        /*    InfoRow(
-                iconId = R.drawable.organization_65,
-                label = "Contributors",
-                count = repo.collaborators?.totalCount ?: 0
-            ){
-
-                    val keys = savedStateHandle?.keys()
-                    keys?.forEach { savedStateHandle.remove<Any>(it) }
-
-                    savedStateHandle?.let {
-                        it[NavigationArgs.USER_NAME] = repo.owner.login
-                        it[NavigationArgs.REPO_NAME] = repo.name
-                        it[NavigationArgs.FILTER] = "contributors"
-                    }
-                    localNavController.navigate(AppScreens.USERLIST.route)
-
-
-            }*/
         InfoRow(
             iconId = R.drawable.baseline_remove_red_eye_24,
             label = "Watchers",
@@ -287,7 +289,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -299,7 +301,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = selectedBranch.value,
+                        text = selectedBranch,
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                         modifier = Modifier.widthIn(max = 200.dp),
@@ -315,7 +317,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                     ?.savedStateHandle
                     ?.let {
                         it[AppScreens.USERPROFILE.route] = repo.owner.login
-                        it[AppScreens.REPOLIST.route] = selectedBranch.value
+                        it[AppScreens.REPOLIST.route] = selectedBranch
                         it[AppScreens.REPODETAIL.route] = repo.name
                     }
                 localNavController.navigate(AppScreens.REPOTREESCREEN.route)
@@ -324,11 +326,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                 iconId = R.drawable.commit_svgrepo_com,
                 label = "Commits",
                 count =
-                    repo.refs
-                        ?.commits
-                        ?.find {
-                            it?.name == selectedBranch.value
-                        }?.target
+                    repo.selectedBranchCommit
                         ?.onCommit
                         ?.history
                         ?.totalCount,
@@ -337,7 +335,7 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                     ?.savedStateHandle
                     ?.let {
                         it[AppScreens.USERPROFILE.route] = repo.owner.login
-                        it[AppScreens.REPOLIST.route] = selectedBranch.value
+                        it[AppScreens.REPOLIST.route] = selectedBranch
                         it[AppScreens.REPODETAIL.route] = repo.name
                     }
 
@@ -372,36 +370,47 @@ fun RepoDetail(repo: GetRepoDetailsQuery.Repository) {
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp))
-                MarkdownText(
+                GoGitMarkdown(
                     markdown = readmeText,
                     modifier = Modifier.fillMaxWidth(),
-                    style =
-                        LocalTextStyle.current.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                    owner = repo.owner.login,
+                    repo = repo.name,
+                    branch = selectedBranch.ifBlank { repo.defaultBranchRef?.name.orEmpty() },
                 )
             }
         }
     }
     if (isSheetOpen) {
-        repo.refs?.commits.orEmpty().let {
-            BottomSheetLayout(
-                modalSheetState = modalSheetState,
-                selectedBranch = selectedBranch.value,
-                defaultBranch = repo.defaultBranchRef?.name.orEmpty(),
-                data = it,
-                onDismiss = { isSheetOpen = false },
-                onBranchSelected = { sb ->
-                    selectedBranch.value = sb
-                },
-            )
-        }
+        val defaultBranch = repo.defaultBranchRef?.name.orEmpty()
+        val branches =
+            remember(repo.refs, defaultBranch, selectedBranch) {
+                buildList {
+                    if (defaultBranch.isNotBlank()) add(defaultBranch)
+                    if (selectedBranch.isNotBlank() && selectedBranch != defaultBranch) add(selectedBranch)
+                    repo.refs?.commits.orEmpty().mapNotNull { it?.name }.forEach { name ->
+                        if (name !in this) add(name)
+                    }
+                }
+            }
+        BottomSheetLayout(
+            modalSheetState = modalSheetState,
+            selectedBranch = selectedBranch,
+            defaultBranch = defaultBranch,
+            branchNames = branches,
+            onDismiss = { isSheetOpen = false },
+            onBranchSelected = { sb ->
+                onBranchSelected(sb)
+                coroutineScope.launch { modalSheetState.hide() }.invokeOnCompletion {
+                    isSheetOpen = false
+                }
+            },
+        )
     }
 }
 
 @Composable
 fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
-    Column {
+    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +422,7 @@ fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
                             .Builder(LocalContext.current)
                             .data(repo.owner.avatarUrl)
                             .build(),
-                    contentScale = ContentScale.Inside,
+                    contentScale = ContentScale.Crop,
                 )
 
             Image(
@@ -421,12 +430,13 @@ fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
                 contentDescription = null,
                 modifier =
                     Modifier
-                        .size(16.dp)
+                        .size(20.dp)
                         .clip(CircleShape),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = repo.owner.login)
         }
+        Spacer(modifier = Modifier.height(4.dp))
         TitleText(title = repo.name)
         if (repo.isFork) {
             Text(
@@ -442,13 +452,15 @@ fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
                 tint = Color("#FFA500".toColorInt()),
                 modifier = Modifier.size(16.dp),
             )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(text = "${repo.stargazerCount} Stars")
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Icon(
                 painter = painterResource(id = R.drawable.baseline_fork_left_24),
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(text = "${repo.forkCount} Forks")
         }
     }
@@ -460,7 +472,7 @@ fun BottomSheetLayout(
     modalSheetState: SheetState,
     defaultBranch: String,
     selectedBranch: String,
-    data: List<GetRepoDetailsQuery.Commit?>,
+    branchNames: List<String>,
     onBranchSelected: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -469,14 +481,15 @@ fun BottomSheetLayout(
     val isSheetFullScreen by remember { mutableStateOf(false) }
     val modifier =
         if (isSheetFullScreen) {
-            Modifier
-                .fillMaxSize()
+            Modifier.fillMaxSize()
         } else {
             Modifier.fillMaxWidth()
         }
 
     BackHandler(modalSheetState.isVisible) {
-        coroutineScope.launch { modalSheetState.hide() }
+        coroutineScope.launch { modalSheetState.hide() }.invokeOnCompletion {
+            onDismiss()
+        }
     }
 
     ModalBottomSheet(
@@ -492,55 +505,48 @@ fun BottomSheetLayout(
                     contentPadding = PaddingValues(4.dp),
                     modifier =
                         Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                 ) {
-                    items(data.size) { index ->
+                    items(branchNames.size) { index ->
                         if (index > 0) {
-                            // Add a line as a separator
                             HorizontalDivider()
                         }
-                        data[index]?.let { branch ->
+                        val branchName = branchNames[index]
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onBranchSelected(branchName)
+                                    }.padding(12.dp),
+                        ) {
+                            Text(
+                                text = branchName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier =
-                                    Modifier
-                                        .padding(8.dp)
-                                        .clickable {
-                                            onBranchSelected(branch.name)
-                                        },
-                                //  horizontalArrangement = if (index == 0) Arrangement.SpaceEvenly else Arrangement.Start
                             ) {
-                                Row {
-                                    Text(
-                                        text = branch.name,
-                                        modifier = Modifier.widthIn(max = 250.dp),
-                                    )
-                                }
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp),
-                                ) {
+                                if (branchName == defaultBranch) {
                                     Card {
-                                        if (branch.name == defaultBranch) {
-                                            Text(
-                                                text = "default",
-                                                modifier = Modifier.padding(horizontal = 8.dp),
-                                            )
-                                            Spacer(modifier = Modifier.width(24.dp))
-                                        }
-                                    }
-                                    if (branch.name == selectedBranch) {
-                                        Icon(
-                                            modifier = Modifier.align(Alignment.CenterEnd),
-                                            imageVector = Icons.Outlined.CheckCircle,
-                                            contentDescription = "Done Icon",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            // modifier = Modifier.sizeIn(48.dp)
+                                        Text(
+                                            text = "default",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
+                                }
+                                if (branchName == selectedBranch) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
                             }
                         }

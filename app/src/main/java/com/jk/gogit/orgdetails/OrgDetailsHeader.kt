@@ -1,16 +1,17 @@
 package com.jk.gogit.orgdetails
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
@@ -19,7 +20,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,29 +30,31 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetOrganizationDetailQuery
 import com.jk.gogit.R
-import com.jk.gogit.components.localproviders.LocalNavController
 
 @Composable
 fun OrgDetailsHeader(
     data: GetOrganizationDetailQuery.Organization,
     modifier: Modifier = Modifier,
 ) {
-    LocalNavController.current
+    val context = LocalContext.current
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         val painter =
             rememberAsyncImagePainter(
                 model =
                     ImageRequest
-                        .Builder(LocalContext.current)
+                        .Builder(context)
                         .data(data.avatarUrl)
                         .placeholder(R.drawable.ic_image_black_24dp)
                         .error(R.drawable.ic_broken_image_black_24dp)
@@ -65,130 +67,154 @@ fun OrgDetailsHeader(
             Image(
                 painter = painter,
                 contentDescription = null,
-                modifier =
-                    Modifier
-                        .size(80.dp),
+                modifier = Modifier.size(80.dp),
                 contentScale = ContentScale.Crop,
             )
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp),
+                        .padding(start = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                /* if (!data.name.isNullOrBlank()) {
-                    Text(text = data.name)
-                }*/
                 Text(
                     softWrap = true,
-                    text = data.name.orEmpty(),
+                    text = data.name.orEmpty().ifBlank { data.login },
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
                     softWrap = true,
                     text = data.login,
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                BulletList(
+                OrgBulletList(
                     style = MaterialTheme.typography.bodyMedium,
                     items =
-                        mapOf(
-                            Icons.Outlined.MailOutline to data.email,
-                            Icons.Outlined.LocationOn to data.location,
+                        listOfNotNull(
+                            data.email
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { email ->
+                                    OrgBulletItem(
+                                        icon = Icons.Outlined.MailOutline,
+                                        text = email,
+                                        onClick = { openOrgExternalUrl(context, "mailto:$email") },
+                                    )
+                                },
+                            data.location
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { location ->
+                                    OrgBulletItem(
+                                        icon = Icons.Outlined.LocationOn,
+                                        text = location,
+                                    )
+                                },
                         ),
                 )
             }
         }
 
-        Column {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .wrapContentWidth()
-                            .weight(0.5f),
-                ) {
-                    /* BulletList(
-                        style = MaterialTheme.typography.bodyMedium,
-                        items = mapOf(ImageVector.vectorResource(id = R.drawable.outline_home_work_24) to data.company)
-                    )*/
-                    BulletList(
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLine = 1,
-                        items = mapOf(ImageVector.vectorResource(id = R.drawable.baseline_link_24) to data.websiteUrl?.toString()),
-                    )
-                }
-            }
-            BulletList(
+        val website = data.websiteUrl?.toString()?.takeIf { it.isNotBlank() }
+        if (website != null) {
+            OrgBulletList(
                 style = MaterialTheme.typography.bodyMedium,
-                items = mapOf(Icons.Outlined.Info to data.description),
+                maxLine = 1,
+                items =
+                    listOf(
+                        OrgBulletItem(
+                            icon = ImageVector.vectorResource(id = R.drawable.baseline_link_24),
+                            text = website,
+                            onClick = { openOrgExternalUrl(context, website) },
+                        ),
+                    ),
             )
         }
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            OutlinedButton(
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                // colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.outline, contentColor = MaterialTheme.colorScheme.onPrimary),
-                onClick = { /* Follow Button Clicked */ },
-            ) {
-                Text(
-                    text = "Follow",
-                    // style = TextStyle(color = Color.Blue),
-                    //   modifier = Modifier.wrapContentWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            }
+        val description = data.description?.takeIf { it.isNotBlank() }
+        if (description != null) {
+            OrgBulletList(
+                style = MaterialTheme.typography.bodyMedium,
+                items = listOf(OrgBulletItem(icon = Icons.Outlined.Info, text = description)),
+            )
         }
     }
     HorizontalDivider()
 }
 
+private data class OrgBulletItem(
+    val icon: ImageVector,
+    val text: String,
+    val onClick: (() -> Unit)? = null,
+)
+
 @Composable
-fun BulletList(
+private fun OrgBulletList(
     modifier: Modifier = Modifier,
     maxLine: Int = Int.MAX_VALUE,
     tint: Color = LocalContentColor.current,
     style: TextStyle,
     lineSpacing: Dp = 8.dp,
-    items: Map<ImageVector, String?>,
+    items: List<OrgBulletItem>,
 ) {
-    Column(modifier = modifier) {
-        items.forEach {
-            if (it.value.isNullOrBlank()) return@forEach
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEach { item ->
+            if (item.text.isBlank()) return@forEach
+            val rowModifier =
+                if (item.onClick != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { item.onClick.invoke() }
+                } else {
+                    Modifier.fillMaxWidth()
+                }
             Row(
+                modifier = rowModifier,
                 verticalAlignment = if (maxLine == 1) Alignment.CenterVertically else Alignment.Top,
             ) {
                 Icon(
-                    imageVector = it.key,
+                    imageVector = item.icon,
                     contentDescription = "",
-                    modifier = modifier.size(16.dp),
+                    modifier =
+                        Modifier
+                            .padding(top = if (maxLine == 1) 0.dp else 2.dp)
+                            .size(16.dp),
                     tint = tint,
                 )
-                Spacer(modifier = Modifier.size(lineSpacing))
+                Spacer(modifier = Modifier.width(lineSpacing))
                 Text(
-                    text = it.value!!,
-                    style = style,
+                    text = item.text,
+                    style =
+                        if (item.onClick != null) {
+                            style.copy(color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            style
+                        },
                     maxLines = maxLine,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = true),
                 )
             }
         }
+    }
+}
+
+private fun openOrgExternalUrl(
+    context: Context,
+    rawUrl: String,
+) {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return
+    val normalized =
+        if (trimmed.contains("://") || trimmed.startsWith("mailto:", ignoreCase = true)) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+    val intent = Intent(Intent.ACTION_VIEW, normalized.toUri())
+    if (intent.resolveActivity(context.packageManager) != null) {
+        runCatching { context.startActivity(intent) }
     }
 }

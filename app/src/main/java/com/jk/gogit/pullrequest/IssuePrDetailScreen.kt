@@ -48,7 +48,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -86,6 +85,7 @@ import coil.request.ImageRequest
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.DropdownMenuItemContent
+import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
@@ -94,7 +94,6 @@ import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
-import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -490,13 +489,9 @@ private fun IssuePrHeaderCard(
                     fontStyle = FontStyle.Italic,
                 )
             } else {
-                MarkdownText(
+                GoGitMarkdown(
                     markdown = detail.body,
                     modifier = Modifier.fillMaxWidth(),
-                    style =
-                        LocalTextStyle.current.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
                 )
             }
 
@@ -1154,13 +1149,9 @@ private fun CommentCard(
                 }
             }
             HorizontalDivider()
-            MarkdownText(
+            GoGitMarkdown(
                 markdown = comment.body,
                 modifier = Modifier.fillMaxWidth(),
-                style =
-                    LocalTextStyle.current.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
             )
         }
     }
@@ -1742,13 +1733,9 @@ private fun PullRequestReviewRow(
         }
 
         if (review.body.isNotBlank()) {
-            MarkdownText(
+            GoGitMarkdown(
                 markdown = review.body,
                 modifier = Modifier.fillMaxWidth(),
-                style =
-                    LocalTextStyle.current.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
             )
         }
     }

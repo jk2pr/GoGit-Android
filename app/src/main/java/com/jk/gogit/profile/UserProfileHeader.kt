@@ -1,12 +1,16 @@
 package com.jk.gogit.profile
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -35,11 +39,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.core.text.HtmlCompat
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetUserQuery
 import com.hoppers.networkmodule.AuthManager
+import com.hoppers.type.SocialAccountProvider
 import com.jk.gogit.R
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.extensions.formatNumber
@@ -53,6 +59,7 @@ fun UserProfileHeader(
     onFollow: (Boolean) -> Unit,
 ) {
     val localNavController = LocalNavController.current
+    val context = LocalContext.current
     val loggedInUser = AuthManager.getLogin()
 
     Column(
@@ -63,7 +70,7 @@ fun UserProfileHeader(
             rememberAsyncImagePainter(
                 model =
                     ImageRequest
-                        .Builder(LocalContext.current)
+                        .Builder(context)
                         .data(data.avatarUrl)
                         .placeholder(R.drawable.ic_image_black_24dp)
                         .error(R.drawable.ic_broken_image_black_24dp)
@@ -83,7 +90,7 @@ fun UserProfileHeader(
                     Modifier
                         .size(112.dp),
             )
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     softWrap = true,
                     text =
@@ -98,20 +105,92 @@ fun UserProfileHeader(
                 BulletList(
                     maxLine = 1,
                     items =
-                        mapOf(
-                            Icons.Outlined.MailOutline to data.email,
-                            Icons.Outlined.LocationOn to data.location,
-                            ImageVector.vectorResource(id = R.drawable.outline_home_work_24) to data.company,
+                        listOfNotNull(
+                            data.email
+                                .takeIf { it.isNotBlank() }
+                                ?.let { email ->
+                                    BulletItem(
+                                        icon = Icons.Outlined.MailOutline,
+                                        text = email,
+                                        onClick = { openExternalUrl(context, "mailto:$email") },
+                                    )
+                                },
+                            data.location
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { location ->
+                                    BulletItem(
+                                        icon = Icons.Outlined.LocationOn,
+                                        text = location,
+                                    )
+                                },
+                            data.company
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { company ->
+                                    BulletItem(
+                                        icon = ImageVector.vectorResource(id = R.drawable.outline_home_work_24),
+                                        text = company,
+                                    )
+                                },
                         ),
                 )
             }
         }
-        BulletList(
-            maxLine = 1,
-            items = mapOf(ImageVector.vectorResource(id = R.drawable.baseline_link_24) to data.websiteUrl?.toString()),
-        )
 
-        BulletList(items = mapOf(Icons.Outlined.Info to data.bio))
+        val linkIcon = ImageVector.vectorResource(id = R.drawable.baseline_link_24)
+        val linkItems =
+            buildList {
+                val website = data.websiteUrl?.toString()?.takeIf { it.isNotBlank() }
+                if (website != null) {
+                    add(
+                        BulletItem(
+                            icon = linkIcon,
+                            text = website,
+                            onClick = { openExternalUrl(context, website) },
+                        ),
+                    )
+                }
+                data.socialAccounts
+                    .nodes
+                    .orEmpty()
+                    .filterNotNull()
+                    .forEach { account ->
+                        val url = account.url.toString().takeIf { it.isNotBlank() }
+                        val providerLabel = formatSocialProvider(account.provider)
+                        val label =
+                            if (providerLabel.isNotBlank()) {
+                                "$providerLabel: ${account.displayName}"
+                            } else {
+                                account.displayName
+                            }
+                        if (label.isNotBlank()) {
+                            add(
+                                BulletItem(
+                                    icon = linkIcon,
+                                    text = label,
+                                    onClick = url?.let { target -> { openExternalUrl(context, target) } },
+                                ),
+                            )
+                        }
+                    }
+            }
+        if (linkItems.isNotEmpty()) {
+            BulletList(
+                maxLine = 1,
+                items = linkItems,
+            )
+        }
+
+        val bioOrStatus =
+            listOfNotNull(
+                data.bio?.takeIf { it.isNotBlank() }?.let { BulletItem(icon = Icons.Outlined.Info, text = it) },
+                data.status
+                    ?.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { BulletItem(icon = Icons.Outlined.Info, text = it) },
+            )
+        if (bioOrStatus.isNotEmpty()) {
+            BulletList(items = bioOrStatus)
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -175,15 +254,12 @@ fun UserProfileHeader(
                 ElevatedButton(
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    // colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.outline, contentColor = MaterialTheme.colorScheme.onPrimary),
                     onClick = {
                         onFollow(data.viewerIsFollowing)
                     },
                 ) {
                     Text(
                         text = if (data.viewerIsFollowing) "unfollow" else "Follow",
-                        // style = TextStyle(color = Color.Blue),
-                        //   modifier = Modifier.wrapContentWidth(),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -193,38 +269,89 @@ fun UserProfileHeader(
     HorizontalDivider()
 }
 
+private data class BulletItem(
+    val icon: ImageVector,
+    val text: String,
+    val onClick: (() -> Unit)? = null,
+)
+
 @Composable
-fun BulletList(
+private fun BulletList(
     modifier: Modifier = Modifier,
     maxLine: Int = Int.MAX_VALUE,
     tint: Color = LocalContentColor.current,
     style: TextStyle = LocalTextStyle.current,
     lineSpacing: Dp = 8.dp,
-    items: Map<ImageVector, String?>,
+    items: List<BulletItem>,
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        items.forEach {
-            if (it.value.isNullOrBlank()) return@forEach
+        items.forEach { item ->
+            if (item.text.isBlank()) return@forEach
+            val rowModifier =
+                Modifier
+                    .fillMaxWidth()
+                    .let { base ->
+                        if (item.onClick != null) {
+                            base.clickable { item.onClick.invoke() }
+                        } else {
+                            base
+                        }
+                    }.padding(vertical = 2.dp)
             Row(
+                modifier = rowModifier,
                 horizontalArrangement = Arrangement.spacedBy(lineSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = it.key,
+                    imageVector = item.icon,
                     contentDescription = "",
                     tint = tint,
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = HtmlCompat.fromHtml(it.value!!, 0).toString(),
-                    style = style,
+                    text = HtmlCompat.fromHtml(item.text, 0).toString(),
+                    style =
+                        if (item.onClick != null) {
+                            style.copy(color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            style
+                        },
                     maxLines = maxLine,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = true),
                 )
             }
         }
+    }
+}
+
+internal fun formatSocialProvider(provider: SocialAccountProvider): String =
+    when (provider) {
+        SocialAccountProvider.LINKEDIN -> "LinkedIn"
+        SocialAccountProvider.TWITTER -> "X"
+        SocialAccountProvider.YOUTUBE -> "YouTube"
+        SocialAccountProvider.NPM -> "npm"
+        SocialAccountProvider.GENERIC, SocialAccountProvider.UNKNOWN__ -> ""
+        else -> provider.rawValue.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+private fun openExternalUrl(
+    context: Context,
+    rawUrl: String,
+) {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return
+    val normalized =
+        if (trimmed.contains("://") || trimmed.startsWith("mailto:", ignoreCase = true)) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+    val intent = Intent(Intent.ACTION_VIEW, normalized.toUri())
+    if (intent.resolveActivity(context.packageManager) != null) {
+        runCatching { context.startActivity(intent) }
     }
 }
