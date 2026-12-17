@@ -1,4 +1,5 @@
 package com.jk.gogit.navigation
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -6,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.home.HomeScreen
@@ -26,58 +28,129 @@ import com.jk.gogit.users.UserListScreen
 
 @Composable
 fun Start() {
+    val navController = LocalNavController.current
+    val startDestination: AppRoute =
+        if (AuthManager.getAccessToken().isNullOrEmpty()) AppRoute.Login else AppRoute.Home
+
     NavHost(
-        navController = LocalNavController.current,
+        navController = navController,
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
-        startDestination = if (AuthManager.getAccessToken().isNullOrEmpty()) AppScreens.LOGIN.route else AppScreens.HOME.route,
+        startDestination = startDestination,
     ) {
-        composable(route = AppScreens.LOGIN.route) {
+        composable<AppRoute.Login> {
             LoginScreen()
         }
-        composable(route = AppScreens.USERPROFILE.route) {
-            UserProfileScreen()
-        }
-        composable(route = AppScreens.HOME.route) {
+        composable<AppRoute.Home> {
             HomeScreen()
         }
-        composable(route = AppScreens.USERLIST.route) {
-            UserListScreen()
-        }
-        composable(route = AppScreens.REPOLIST.route) {
-            RepositoryListScreen()
-        }
-        composable(route = AppScreens.SEARCH.route) {
+        composable<AppRoute.Search> {
             SearchScreen()
         }
-        composable(route = AppScreens.REPODETAIL.route) {
-            RepoDetailScreen()
+        composable<AppRoute.UserProfile> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.UserProfile>()
+            UserProfileScreen(login = route.login)
         }
-        composable(route = AppScreens.PULLREQUESTS.route) {
-            PullRequestListScreen()
+        composable<AppRoute.UserList> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.UserList>()
+            UserListScreen(
+                login = route.login,
+                filter = route.filter,
+                repoName = route.repoName,
+            )
         }
-        composable(route = AppScreens.REPOTREESCREEN.route) {
-            RepoTreeScreen()
+        composable<AppRoute.RepoList> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.RepoList>()
+            RepositoryListScreen(
+                login = route.login,
+                isStarred = route.isStarred,
+                isOrg = route.isOrg,
+                filter = route.filter,
+                repoName = route.repoName,
+            )
         }
-        composable(route = AppScreens.ORGLIST.route) {
-            OrgListScreen()
+        composable<AppRoute.RepoDetail> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.RepoDetail>()
+            RepoDetailScreen(
+                login = route.owner,
+                repoName = route.repoName,
+                rawPath = route.branch,
+                currentBackStackEntry = backStackEntry,
+            )
         }
-        composable(route = AppScreens.ORGDETAIL.route) {
-            OrgDetailsScreen()
+        composable<AppRoute.PullRequests> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.PullRequests>()
+            PullRequestListScreen(
+                owner = route.owner,
+                repoName = route.repoName,
+                isPullRequest = route.isPullRequest,
+                currentBackStackEntry = backStackEntry,
+                onNeedsParentRefresh = {
+                    navController
+                        .parentBackStackEntry(backStackEntry)
+                        ?.savedStateHandle
+                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                },
+            )
         }
-        composable(route = AppScreens.COMMITLIST.route) {
-            CommitListScreen()
+        composable<AppRoute.RepoTree> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.RepoTree>()
+            RepoTreeScreen(
+                login = route.owner,
+                repoName = route.repoName,
+                rawBranch = route.branch,
+            )
         }
-        composable(route = AppScreens.FILECONTENT.route) {
-            FileContentScreen()
+        composable<AppRoute.OrgList> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.OrgList>()
+            OrgListScreen(login = route.login)
         }
-        composable(route = AppScreens.ISSUEPRDETAIL.route) {
-            IssuePrDetailScreen()
+        composable<AppRoute.OrgDetail> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.OrgDetail>()
+            OrgDetailsScreen(login = route.login)
         }
-        composable(route = AppScreens.PRCHANGEDFILES.route) {
-            PrChangedFilesScreen()
+        composable<AppRoute.CommitList> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.CommitList>()
+            CommitListScreen(
+                login = route.owner,
+                branchName = route.branchName,
+                repoName = route.repoName,
+            )
+        }
+        composable<AppRoute.FileContent> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.FileContent>()
+            FileContentScreen(
+                fileName = route.fileName,
+                owner = route.owner,
+                repo = route.repoName,
+                refPath = route.refPath,
+                contentKey = route.contentKey,
+            )
+        }
+        composable<AppRoute.IssuePrDetail> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.IssuePrDetail>()
+            IssuePrDetailScreen(
+                owner = route.owner,
+                repo = route.repoName,
+                number = route.number,
+                isPullRequest = route.isPullRequest,
+                onNeedsParentRefresh = {
+                    navController
+                        .parentBackStackEntry(backStackEntry)
+                        ?.savedStateHandle
+                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                },
+            )
+        }
+        composable<AppRoute.PrChangedFiles> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.PrChangedFiles>()
+            PrChangedFilesScreen(
+                owner = route.owner,
+                repo = route.repoName,
+                number = route.number,
+            )
         }
     }
 }

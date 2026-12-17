@@ -46,7 +46,7 @@ import com.jk.gogit.R
 import com.jk.gogit.components.ColoredBullet
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.overview.model.OverViewTabData
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository
@@ -57,8 +57,6 @@ fun OverViewTab(
     overViewTabData: OverViewTabData.OverViewScreenData,
     onClick: (String, String, String) -> Unit,
 ) {
-    // val viewModel = koinViewModel<OverViewModel>(parameters = { parametersOf(login) })
-
     val file = overViewTabData.html
     val items = overViewTabData.list
     val hasProfileReadme = file.isNotBlank() && file != "null"
@@ -92,7 +90,6 @@ fun OverViewTab(
             Modifier
                 .width(200.dp)
                 .height(150.dp)
-        // .padding(end = 8.dp)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -219,7 +216,6 @@ fun PinnedItems(
                     Text(
                         text = repo.stargazerCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        //  fontFamily = FontFamily(Font(R.font.bebasneue_light)),
                         fontSize = 14.sp,
                         modifier = Modifier.padding(start = 4.dp, end = 8.dp),
                     )
@@ -234,7 +230,6 @@ fun PinnedItems(
                     Text(
                         text = repo.forkCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        //  fontFamily = FontFamily(Font(R.font.bebasneue_light)),
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
@@ -243,7 +238,6 @@ fun PinnedItems(
             Text(
                 text = repo.updatedAt.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                //   fontFamily = FontFamily(Font(R.font.bebasneue_light)),
                 fontSize = 12.sp,
                 textAlign = TextAlign.End,
             )
@@ -312,14 +306,7 @@ private fun InfoCard(user: GetUserQuery.User) {
             label = "Repositories",
             count = user.repositories.totalCount,
         ) {
-            val savedStateHandle = localNavController.currentBackStackEntry?.savedStateHandle
-            val keys = savedStateHandle?.keys()
-            keys?.forEach { savedStateHandle.remove<Any>(it) }
-            savedStateHandle?.set(
-                AppScreens.REPOLIST.route,
-                user.login,
-            )
-            localNavController.navigate(AppScreens.REPOLIST.route)
+            localNavController.navigate(AppRoute.RepoList(login = user.login))
         }
         InfoRow(
             iconId = R.drawable.organization_65,
@@ -327,14 +314,7 @@ private fun InfoCard(user: GetUserQuery.User) {
             count = user.organizations.totalCount,
             tint = Color.Red,
         ) {
-            val savedStateHandle = localNavController.currentBackStackEntry?.savedStateHandle
-            val keys = savedStateHandle?.keys()
-            keys?.forEach { savedStateHandle.remove<Any>(it) }
-            savedStateHandle?.set(
-                AppScreens.ORGLIST.route,
-                user.login,
-            )
-            localNavController.navigate(AppScreens.ORGLIST.route)
+            localNavController.navigate(AppRoute.OrgList(login = user.login))
         }
         InfoRow(
             iconId = R.drawable.baseline_star_24,
@@ -342,16 +322,12 @@ private fun InfoCard(user: GetUserQuery.User) {
             count = user.starredRepositories.totalCount,
             tint = Color(android.graphics.Color.parseColor("#FFA500")),
         ) {
-            val savedStateHandle = localNavController.currentBackStackEntry?.savedStateHandle
-            val keys = savedStateHandle?.keys()
-            keys?.forEach { savedStateHandle.remove<Any>(it) }
-            savedStateHandle?.let {
-                it[AppScreens.REPOLIST.route] = user.login
-                // Is Starred true
-                it[AppScreens.USERPROFILE.route] = true
-            }
-
-            localNavController.navigate(AppScreens.REPOLIST.route)
+            localNavController.navigate(
+                AppRoute.RepoList(
+                    login = user.login,
+                    isStarred = true,
+                ),
+            )
         }
     }
 }

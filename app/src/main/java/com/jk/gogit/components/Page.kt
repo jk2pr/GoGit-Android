@@ -50,6 +50,7 @@ fun Page(
     menuItems: List<DropdownMenuItemContent> = emptyList(),
     floatingActionButton: @Composable () -> Unit = {},
     contentAlignment: Alignment = Alignment.Center,
+    showNavigationIcon: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val snackBarHostState = LocalSnackBarHostState.current
@@ -57,7 +58,13 @@ fun Page(
     val isConnected = connection === ConnectionStatus.Connected
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppBar(menuItems = menuItems, title = title) },
+        topBar = {
+            AppBar(
+                menuItems = menuItems,
+                title = title,
+                showNavigationIcon = showNavigationIcon,
+            )
+        },
         floatingActionButton = floatingActionButton,
         content = { paddingValues ->
             Box(
@@ -113,14 +120,17 @@ fun Page(
 private fun AppBar(
     menuItems: List<DropdownMenuItemContent>,
     title: @Composable () -> Unit,
+    showNavigationIcon: Boolean,
 ) {
     TopAppBar(
         title = title,
         actions = { menuItems.forEach { it.menu() } },
         navigationIcon = {
-            val navController = LocalNavController.current
-            val isRootScreen = navController.previousBackStackEntry == null
-            if (!isRootScreen) NavigationIcon(navController = navController)
+            if (showNavigationIcon) {
+                val navController = LocalNavController.current
+                val isRootScreen = navController.previousBackStackEntry == null
+                if (!isRootScreen) NavigationIcon(navController = navController)
+            }
         },
     )
 }

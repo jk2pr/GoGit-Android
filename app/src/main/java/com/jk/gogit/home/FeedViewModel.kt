@@ -27,6 +27,10 @@ class FeedViewModel(
         setState(MainState.FeedEvent)
     }
 
+    fun retry() {
+        setState(MainState.FeedEvent)
+    }
+
     @ExperimentalCoroutinesApi
     private fun setState(mainState: MainState) =
         viewModelScope.launch {

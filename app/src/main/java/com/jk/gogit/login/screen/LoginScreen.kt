@@ -45,7 +45,7 @@ import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.login.AuthRequestModel
 import com.jk.gogit.login.AuthViewModel
 import com.jk.gogit.login.AuthenticationState
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -58,15 +58,17 @@ fun LoginScreen() {
     val authenticationState by authViewModel.authenticationState.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
     val scope = rememberCoroutineScope()
-    Page {
+    Page(showNavigationIcon = false) {
         when (val state = authenticationState) {
             is AuthenticationState.Initial ->
                 Login(authViewModel)
 
             is AuthenticationState.Authenticated ->
-                localNavController.navigate(AppScreens.HOME.route) {
-                    popUpTo(AppScreens.LOGIN.route) {
-                        inclusive = true
+                LaunchedEffect(Unit) {
+                    localNavController.navigate(AppRoute.Home) {
+                        popUpTo<AppRoute.Login> {
+                            inclusive = true
+                        }
                     }
                 }
 
@@ -114,7 +116,7 @@ private fun Login(authViewModel: AuthViewModel) {
                     .size(148.dp),
             contentDescription = "App Icon",
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
-            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+            painter = painterResource(id = R.drawable.ic_launcher_foreground),
             alignment = Alignment.Center,
         )
 

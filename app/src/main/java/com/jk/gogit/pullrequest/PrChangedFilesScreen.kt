@@ -59,9 +59,7 @@ import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
-import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
-import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -69,22 +67,11 @@ import org.koin.core.parameter.parametersOf
 private const val MAX_INITIAL_DIFF_LINES = 250
 
 @Composable
-fun PrChangedFilesScreen() {
-    val navController = LocalNavController.current
-    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
-    val owner =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-        }
-    val repo =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-        }
-    val number =
-        remember(previousSavedState) {
-            previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
-        }
-
+fun PrChangedFilesScreen(
+    owner: String = "",
+    repo: String = "",
+    number: Int = 0,
+) {
     val viewModel =
         koinViewModel<PrChangedFilesViewModel>(
             parameters = { parametersOf(owner, repo, number) },
@@ -142,15 +129,10 @@ fun PrChangedFilesScreen() {
                 )
 
             is UiState.Error ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OfflineError(message = result.message)
-                    TextButton(onClick = { viewModel.loadFiles() }) {
-                        Text(text = "Retry")
-                    }
-                }
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.loadFiles() },
+                )
 
             is UiState.Content<*> -> {
                 val data = result.data as PrChangedFilesUiModel

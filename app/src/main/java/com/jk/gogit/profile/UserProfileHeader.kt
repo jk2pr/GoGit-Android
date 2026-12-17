@@ -49,8 +49,7 @@ import com.hoppers.type.SocialAccountProvider
 import com.jk.gogit.R
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.extensions.formatNumber
-import com.jk.gogit.navigation.AppScreens
-import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.navigation.AppRoute
 
 @Composable
 fun UserProfileHeader(
@@ -201,14 +200,12 @@ fun UserProfileHeader(
                 TextButton(
                     contentPadding = PaddingValues(0.dp),
                     onClick = {
-                        localNavController.currentBackStackEntry
-                            ?.savedStateHandle
-                            ?.let {
-                                it[NavigationArgs.USER_NAME] = data.login
-                                it[NavigationArgs.FILTER] = "followers"
-                            }
-
-                        localNavController.navigate(AppScreens.USERLIST.route)
+                        localNavController.navigate(
+                            AppRoute.UserList(
+                                login = data.login,
+                                filter = "followers",
+                            ),
+                        )
                     },
                 ) {
                     Row(
@@ -226,14 +223,12 @@ fun UserProfileHeader(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.align(Alignment.CenterVertically),
                     onClick = {
-                        localNavController.currentBackStackEntry
-                            ?.savedStateHandle
-                            ?.let {
-                                it[NavigationArgs.USER_NAME] = data.login
-                                it[NavigationArgs.FILTER] = "following"
-                            }
-
-                        localNavController.navigate(AppScreens.USERLIST.route)
+                        localNavController.navigate(
+                            AppRoute.UserList(
+                                login = data.login,
+                                filter = "following",
+                            ),
+                        )
                     },
                 ) {
                     Row(

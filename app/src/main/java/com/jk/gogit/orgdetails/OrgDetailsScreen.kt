@@ -47,7 +47,7 @@ import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.overview.GistItem
 import com.jk.gogit.overview.InfoRow
 import com.jk.gogit.overview.PinnedItems
@@ -59,16 +59,10 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun OrgDetailsScreen() {
+fun OrgDetailsScreen(login: String = AuthManager.getLogin().orEmpty()) {
     val localNavController = LocalNavController.current
-    val previousSavedState =
-        remember { localNavController.previousBackStackEntry?.savedStateHandle }
-    val login =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(AppScreens.ORGDETAIL.route)
-                ?: AuthManager.getLogin().orEmpty()
-        }
-    val viewModel = koinViewModel<OrgDetailsViewModel>(parameters = { parametersOf(login) })
+    val resolvedLogin = login.ifBlank { AuthManager.getLogin().orEmpty() }
+    val viewModel = koinViewModel<OrgDetailsViewModel>(parameters = { parametersOf(resolvedLogin) })
     val scrollState = rememberScrollState()
     val title = remember { mutableStateOf("") }
 
@@ -113,12 +107,13 @@ fun OrgDetailsScreen() {
                     }
                     val hasPinned = items.any { it is PinnedRepository || it is PinnedGist }
                     val onRepoClick: (String, String, String) -> Unit = { owner, repoName, branch ->
-                        localNavController.currentBackStackEntry?.savedStateHandle?.let { handle ->
-                            handle[AppScreens.USERPROFILE.route] = owner
-                            handle[AppScreens.REPOLIST.route] = branch
-                            handle[AppScreens.REPODETAIL.route] = repoName
-                        }
-                        localNavController.navigate(AppScreens.REPODETAIL.route)
+                        localNavController.navigate(
+                            AppRoute.RepoDetail(
+                                owner = owner,
+                                repoName = repoName,
+                                branch = branch,
+                            ),
+                        )
                     }
 
                     Column(
@@ -189,19 +184,12 @@ fun OrgDetailsScreen() {
                                 label = "Repositories",
                                 count = overViewTabData.org.repositories.totalCount,
                             ) {
-                                val savedStateHandle =
-                                    localNavController.currentBackStackEntry?.savedStateHandle
-                                savedStateHandle
-                                    ?.keys()
-                                    ?.toList()
-                                    ?.forEach { savedStateHandle.remove<Any>(it) }
-
-                                savedStateHandle?.let {
-                                    it[AppScreens.REPOLIST.route] = overViewTabData.org.login
-                                    // Is Org true
-                                    it[AppScreens.REPODETAIL.route] = true
-                                }
-                                localNavController.navigate(AppScreens.REPOLIST.route)
+                                localNavController.navigate(
+                                    AppRoute.RepoList(
+                                        login = overViewTabData.org.login,
+                                        isOrg = true,
+                                    ),
+                                )
                             }
                         }
                         if (file.isNotBlank() && file != "null") {
@@ -233,7 +221,11 @@ fun OrgDetailsScreen() {
                 }
             }
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
 
             is UiState.Empty -> {}
         }

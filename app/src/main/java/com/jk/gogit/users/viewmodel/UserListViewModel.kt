@@ -27,6 +27,10 @@ class UserListViewModel(
         setState(MainState.FeedEvent)
     }
 
+    fun retry() {
+        setState(MainState.FeedEvent)
+    }
+
     private fun setState(mainState: MainState) =
         viewModelScope.launch {
             when (mainState) {

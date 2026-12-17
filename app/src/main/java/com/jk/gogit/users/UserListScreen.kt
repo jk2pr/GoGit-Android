@@ -12,7 +12,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -25,29 +24,16 @@ import com.jk.gogit.UiState
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.UserItem
-import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.users.viewmodel.UserListViewModel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun UserListScreen() {
-    val navController = LocalNavController.current
-    val savedStateHandle = remember { navController.previousBackStackEntry?.savedStateHandle }
-    val login =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-        }
-    val filter =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.FILTER).orEmpty()
-        }
-    val repoName =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-        }
-
+fun UserListScreen(
+    login: String = "",
+    filter: String = "",
+    repoName: String = "",
+) {
     if (login.isBlank()) {
         Page(title = { Text(text = filter.replaceFirstChar { it.uppercase() }) }) {
             OfflineError(message = "User list is unavailable.")
@@ -83,7 +69,11 @@ fun UserListScreen() {
                 }
             }
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
 
             is UiState.Empty ->
                 Text(
@@ -94,7 +84,6 @@ fun UserListScreen() {
                             .padding(top = 8.dp),
                     textAlign = TextAlign.Center,
                     fontSize = 20.sp,
-                    //   fontFamily = FontFamily(Font(R.font.bebasneue_regular)),
                     color = Color.Black,
                 )
         }

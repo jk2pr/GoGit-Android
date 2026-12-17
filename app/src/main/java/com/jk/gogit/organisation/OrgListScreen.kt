@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,25 +22,15 @@ import com.jk.gogit.UiState
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.OrgItem
 import com.jk.gogit.components.Page
-import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-fun OrgListScreen() {
-    val localNavyController = LocalNavController.current
-    val savedStateHandle =
-        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
-    val login =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.ORGLIST.route)
-                ?: AuthManager.getLogin().orEmpty()
-        }
-
-    val viewModel = koinViewModel<OrgListViewModel>(parameters = { parametersOf(login) })
+fun OrgListScreen(login: String = AuthManager.getLogin().orEmpty()) {
+    val resolvedLogin = login.ifBlank { AuthManager.getLogin().orEmpty() }
+    val viewModel = koinViewModel<OrgListViewModel>(parameters = { parametersOf(resolvedLogin) })
     Page(title = { Text(text = "Organizations") }) {
         when (val result = viewModel.orgStateFlow.collectAsState().value) {
             is UiState.Loading ->
@@ -51,7 +40,12 @@ fun OrgListScreen() {
                             .size(50.dp),
                 )
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
+
             is UiState.Empty -> {}
             is UiState.Content<*> -> {
                 val nodes = result.data as List<*>

@@ -26,7 +26,7 @@ import com.jk.gogit.components.ComposeLocalWrapper
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.overview.OverViewTab
 import com.jk.gogit.overview.model.OverViewTabData
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,16 +35,10 @@ import org.koin.core.parameter.parametersOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-fun UserProfileScreen() {
+fun UserProfileScreen(login: String = AuthManager.getLogin().orEmpty()) {
     val localNavController = LocalNavController.current
-    val previousSavedState =
-        remember { localNavController.previousBackStackEntry?.savedStateHandle }
-    val login =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(AppScreens.USERPROFILE.route)
-                ?: AuthManager.getLogin().orEmpty()
-        }
-    val viewModel = koinViewModel<UserProfileViewModel>(parameters = { parametersOf(login) })
+    val resolvedLogin = login.ifBlank { AuthManager.getLogin().orEmpty() }
+    val viewModel = koinViewModel<UserProfileViewModel>(parameters = { parametersOf(resolvedLogin) })
     val scrollState = rememberScrollState()
     val title = remember { mutableStateOf("") }
 
@@ -103,33 +97,27 @@ fun UserProfileScreen() {
                         }
 
                         OverViewTab(overViewTabData = overViewTabData) { ownerName, repoName, defaultBranch ->
-                            localNavController.currentBackStackEntry
-                                ?.savedStateHandle
-                                ?.let {
-                                    it[AppScreens.USERPROFILE.route] = ownerName
-                                    it[AppScreens.REPOLIST.route] = defaultBranch
-                                    it[AppScreens.REPODETAIL.route] = repoName
-                                }
-                            localNavController.navigate(AppScreens.REPODETAIL.route)
+                            localNavController.navigate(
+                                AppRoute.RepoDetail(
+                                    owner = ownerName,
+                                    repoName = repoName,
+                                    branch = defaultBranch,
+                                ),
+                            )
                         }
                     }
                     title.value =
                         overViewTabData.user?.name ?: overViewTabData.user?.login.orEmpty()
-                    /* LaunchedEffect(Unit) {
-                    scrollState.scrollTo(0)
-                    snapshotFlow { scrollState.value }
-                        .collect { scrollOffset ->
-                            // Change title text based on scroll offset
-                            title.value = if (scrollOffset > 100) overViewTabData.user.name
-                                ?: overViewTabData.user.login else localContext.getString(R.string.app_name)
-                        }
-                }*/
                 } else {
                     Log.d("UserProfileScreen", "Follow ${result.data}")
                 }
             }
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
 
             is UiState.Empty -> {}
         }
