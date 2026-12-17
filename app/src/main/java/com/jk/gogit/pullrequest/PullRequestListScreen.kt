@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,19 +123,42 @@ fun PullRequestListScreen(
             }
         },
         menuItems =
-            listOf(
-                DropdownMenuItemContent {
-                    IconButton(
-                        onClick = { viewModel.refresh() },
-                        enabled = !isRefreshing,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh",
-                        )
-                    }
-                },
-            ),
+            buildList {
+                if (isPullRequest && owner.isNotBlank() && repoName.isNotBlank()) {
+                    add(
+                        DropdownMenuItemContent {
+                            IconButton(
+                                onClick = {
+                                    navController.navigate(
+                                        AppRoute.CreatePullRequest(
+                                            owner = owner,
+                                            repoName = repoName,
+                                        ),
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "New pull request",
+                                )
+                            }
+                        },
+                    )
+                }
+                add(
+                    DropdownMenuItemContent {
+                        IconButton(
+                            onClick = { viewModel.refresh() },
+                            enabled = !isRefreshing,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh",
+                            )
+                        }
+                    },
+                )
+            },
     ) {
         when (val result = listState) {
             is UiState.Loading -> CircularProgressIndicator()
@@ -158,7 +183,32 @@ fun PullRequestListScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("No $titleLabel found")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text("No $titleLabel found")
+                                if (isPullRequest && owner.isNotBlank() && repoName.isNotBlank()) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            navController.navigate(
+                                                AppRoute.CreatePullRequest(
+                                                    owner = owner,
+                                                    repoName = repoName,
+                                                ),
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("New pull request")
+                                    }
+                                }
+                            }
                         }
                     } else {
                         LazyColumn(

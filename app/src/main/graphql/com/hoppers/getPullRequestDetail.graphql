@@ -53,7 +53,7 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     commit {
                         statusCheckRollup {
                             state
-                            contexts(first: 30) {
+                            contexts(last: 100) {
                                 totalCount
                                 nodes {
                                     ... on CheckRun {
@@ -63,10 +63,20 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                                         conclusion
                                         detailsUrl
                                         permalink
+                                        startedAt
+                                        completedAt
                                         isRequired(pullRequestNumber: $number)
                                         checkSuite {
+                                            createdAt
+                                            updatedAt
                                             app {
                                                 name
+                                            }
+                                            workflowRun {
+                                                workflow {
+                                                    id
+                                                    name
+                                                }
                                             }
                                         }
                                     }
@@ -75,6 +85,7 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                                         state
                                         description
                                         targetUrl
+                                        createdAt
                                         isRequired(pullRequestNumber: $number)
                                     }
                                 }

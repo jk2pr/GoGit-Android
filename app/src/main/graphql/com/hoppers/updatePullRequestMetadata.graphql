@@ -1,0 +1,20 @@
+mutation updatePullRequestMetadata(
+    $pullRequestId: ID!
+    $assigneeIds: [ID!]
+    $labelIds: [ID!]
+    $milestoneId: ID
+) {
+    updatePullRequest(
+        input: {
+            pullRequestId: $pullRequestId
+            assigneeIds: $assigneeIds
+            labelIds: $labelIds
+            milestoneId: $milestoneId
+        }
+    ) {
+        pullRequest {
+            id
+            number
+        }
+    }
+}

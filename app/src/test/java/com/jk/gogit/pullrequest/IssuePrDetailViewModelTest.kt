@@ -369,10 +369,15 @@ class IssuePrDetailViewModelTest {
                                             conclusion = CheckConclusionState.SUCCESS,
                                             detailsUrl = null,
                                             permalink = "https://github.com/org/repo/runs/1",
+                                            startedAt = "2026-12-17T10:00:00Z",
+                                            completedAt = "2026-12-17T10:05:00Z",
                                             isRequired = true,
                                             checkSuite =
                                                 GetPullRequestDetailQuery.CheckSuite(
+                                                    createdAt = "2026-12-17T09:59:50Z",
+                                                    updatedAt = "2026-12-17T10:05:00Z",
                                                     app = GetPullRequestDetailQuery.App(name = "GitHub Actions"),
+                                                    workflowRun = null,
                                                 ),
                                         ),
                                     onStatusContext = null,
@@ -387,10 +392,15 @@ class IssuePrDetailViewModelTest {
                                             conclusion = null,
                                             detailsUrl = "https://github.com/org/repo/runs/2",
                                             permalink = "https://github.com/org/repo/runs/2",
+                                            startedAt = "2026-12-17T10:01:00Z",
+                                            completedAt = null,
                                             isRequired = false,
                                             checkSuite =
                                                 GetPullRequestDetailQuery.CheckSuite(
+                                                    createdAt = "2026-12-17T10:00:50Z",
+                                                    updatedAt = "2026-12-17T10:01:00Z",
                                                     app = GetPullRequestDetailQuery.App(name = "GitHub Actions"),
+                                                    workflowRun = null,
                                                 ),
                                         ),
                                     onStatusContext = null,
@@ -404,6 +414,7 @@ class IssuePrDetailViewModelTest {
                                             state = StatusState.FAILURE,
                                             description = "Lint failed",
                                             targetUrl = "https://ci.example.com/123",
+                                            createdAt = "2026-12-17T10:02:00Z",
                                             isRequired = true,
                                         ),
                                 ),
@@ -417,10 +428,15 @@ class IssuePrDetailViewModelTest {
                                             conclusion = CheckConclusionState.SKIPPED,
                                             detailsUrl = "https://dashboard.gitguardian.com/1",
                                             permalink = "https://github.com/org/repo/runs/3",
+                                            startedAt = "2026-12-17T10:00:00Z",
+                                            completedAt = "2026-12-17T10:00:10Z",
                                             isRequired = false,
                                             checkSuite =
                                                 GetPullRequestDetailQuery.CheckSuite(
+                                                    createdAt = "2026-12-17T09:59:50Z",
+                                                    updatedAt = "2026-12-17T10:00:10Z",
                                                     app = GetPullRequestDetailQuery.App(name = "GitGuardian"),
+                                                    workflowRun = null,
                                                 ),
                                         ),
                                     onStatusContext = null,
@@ -447,6 +463,226 @@ class IssuePrDetailViewModelTest {
         assertEquals("https://github.com/org/repo/runs/1", mapped.items[2].detailsUrl)
         assertEquals("GitHub Actions", mapped.items[2].appName)
     }
+
+    @Test
+    fun `toPrChecksRollup deduplicates repeated check runs and status contexts using latest run`() {
+        val rollup =
+            GetPullRequestDetailQuery.StatusCheckRollup(
+                state = StatusState.SUCCESS,
+                contexts =
+                    GetPullRequestDetailQuery.Contexts(
+                        totalCount = 7,
+                        nodes =
+                            listOf(
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-android",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.FAILURE,
+                                    detailsUrl = "https://github.com/org/repo/runs/101",
+                                    startedAt = "2026-12-17T10:57:23Z",
+                                    completedAt = "2026-12-17T11:00:49Z",
+                                    suiteCreatedAt = "2026-12-17T10:57:20Z",
+                                    suiteUpdatedAt = "2026-12-17T11:00:49Z",
+                                ),
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-android",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.SUCCESS,
+                                    detailsUrl = "https://github.com/org/repo/runs/103",
+                                    startedAt = "2026-12-17T11:12:33Z",
+                                    completedAt = "2026-12-17T11:17:39Z",
+                                    suiteCreatedAt = "2026-12-17T11:12:30Z",
+                                    suiteUpdatedAt = "2026-12-17T11:17:39Z",
+                                ),
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-android",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.CANCELLED,
+                                    detailsUrl = "https://github.com/org/repo/runs/102",
+                                    startedAt = "2026-12-17T10:59:55Z",
+                                    completedAt = "2026-12-17T11:04:43Z",
+                                    suiteCreatedAt = "2026-12-17T10:59:50Z",
+                                    suiteUpdatedAt = "2026-12-17T11:04:43Z",
+                                ),
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-release",
+                                    status = CheckStatusState.IN_PROGRESS,
+                                    conclusion = null,
+                                    detailsUrl = "https://github.com/org/repo/runs/201",
+                                    startedAt = "2026-12-17T11:15:00Z",
+                                    completedAt = null,
+                                    suiteCreatedAt = "2026-12-17T11:14:55Z",
+                                    suiteUpdatedAt = "2026-12-17T11:15:00Z",
+                                ),
+                                checkRunNode(
+                                    name = "Analyze (actions)",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-codeql",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.SUCCESS,
+                                    detailsUrl = "https://github.com/org/repo/runs/302",
+                                    startedAt = "2026-12-17T11:12:27Z",
+                                    completedAt = "2026-12-17T11:12:59Z",
+                                    suiteCreatedAt = "2026-12-17T11:12:20Z",
+                                    suiteUpdatedAt = "2026-12-17T11:12:59Z",
+                                ),
+                                checkRunNode(
+                                    name = "Analyze (actions)",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-codeql",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.FAILURE,
+                                    detailsUrl = "https://github.com/org/repo/runs/301",
+                                    startedAt = "2026-12-17T10:57:23Z",
+                                    completedAt = "2026-12-17T10:58:03Z",
+                                    suiteCreatedAt = "2026-12-17T10:57:20Z",
+                                    suiteUpdatedAt = "2026-12-17T10:58:03Z",
+                                ),
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "StatusContext",
+                                    onCheckRun = null,
+                                    onStatusContext =
+                                        GetPullRequestDetailQuery.OnStatusContext(
+                                            context = "ci/external",
+                                            state = StatusState.FAILURE,
+                                            description = "Old failure",
+                                            targetUrl = "https://ci.example.com/1",
+                                            createdAt = "2026-12-17T10:55:00Z",
+                                            isRequired = false,
+                                        ),
+                                ),
+                                GetPullRequestDetailQuery.Node3(
+                                    __typename = "StatusContext",
+                                    onCheckRun = null,
+                                    onStatusContext =
+                                        GetPullRequestDetailQuery.OnStatusContext(
+                                            context = "ci/external",
+                                            state = StatusState.SUCCESS,
+                                            description = "Latest passed",
+                                            targetUrl = "https://ci.example.com/2",
+                                            createdAt = "2026-12-17T11:10:00Z",
+                                            isRequired = false,
+                                        ),
+                                ),
+                            ),
+                    ),
+            )
+
+        val mapped = rollup.toPrChecksRollup()!!
+        assertEquals(4, mapped.totalCount)
+        assertEquals(4, mapped.items.size)
+        assertEquals(PrCheckStatus.PENDING, mapped.overallStatus)
+        assertEquals("https://github.com/org/repo/runs/201", mapped.items[0].detailsUrl)
+        assertEquals(PrCheckStatus.PENDING, mapped.items[0].status)
+
+        val androidBuild = mapped.items.first { it.detailsUrl == "https://github.com/org/repo/runs/103" }
+        assertEquals(PrCheckStatus.PASSED, androidBuild.status)
+
+        val analyze = mapped.items.first { it.name == "Analyze (actions)" }
+        assertEquals(PrCheckStatus.PASSED, analyze.status)
+        assertEquals("https://github.com/org/repo/runs/302", analyze.detailsUrl)
+
+        val external = mapped.items.first { it.name == "ci/external" }
+        assertEquals(PrCheckStatus.PASSED, external.status)
+        assertEquals("https://ci.example.com/2", external.detailsUrl)
+    }
+
+    @Test
+    fun `toPrChecksRollup prefers newly queued check run over older completed run`() {
+        val rollup =
+            GetPullRequestDetailQuery.StatusCheckRollup(
+                state = StatusState.SUCCESS,
+                contexts =
+                    GetPullRequestDetailQuery.Contexts(
+                        totalCount = 2,
+                        nodes =
+                            listOf(
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-android",
+                                    status = CheckStatusState.COMPLETED,
+                                    conclusion = CheckConclusionState.SUCCESS,
+                                    detailsUrl = "https://github.com/org/repo/runs/1",
+                                    startedAt = "2026-12-17T10:57:23Z",
+                                    completedAt = "2026-12-17T11:00:49Z",
+                                    suiteCreatedAt = "2026-12-17T10:57:20Z",
+                                    suiteUpdatedAt = "2026-12-17T11:00:49Z",
+                                ),
+                                checkRunNode(
+                                    name = "build",
+                                    appName = "GitHub Actions",
+                                    workflowId = "wf-android",
+                                    status = CheckStatusState.QUEUED,
+                                    conclusion = null,
+                                    detailsUrl = "https://github.com/org/repo/runs/2",
+                                    startedAt = null,
+                                    completedAt = null,
+                                    suiteCreatedAt = "2026-12-17T11:05:00Z",
+                                    suiteUpdatedAt = "2026-12-17T11:05:00Z",
+                                ),
+                            ),
+                    ),
+            )
+
+        val mapped = rollup.toPrChecksRollup()!!
+        assertEquals(1, mapped.totalCount)
+        assertEquals(PrCheckStatus.PENDING, mapped.overallStatus)
+        assertEquals("https://github.com/org/repo/runs/2", mapped.items.single().detailsUrl)
+    }
+
+    private fun checkRunNode(
+        name: String,
+        appName: String,
+        workflowId: String?,
+        status: CheckStatusState,
+        conclusion: CheckConclusionState?,
+        detailsUrl: String,
+        startedAt: String?,
+        completedAt: String?,
+        suiteCreatedAt: String,
+        suiteUpdatedAt: String,
+    ): GetPullRequestDetailQuery.Node3 =
+        GetPullRequestDetailQuery.Node3(
+            __typename = "CheckRun",
+            onCheckRun =
+                GetPullRequestDetailQuery.OnCheckRun(
+                    name = name,
+                    title = null,
+                    status = status,
+                    conclusion = conclusion,
+                    detailsUrl = detailsUrl,
+                    permalink = detailsUrl,
+                    startedAt = startedAt,
+                    completedAt = completedAt,
+                    isRequired = false,
+                    checkSuite =
+                        GetPullRequestDetailQuery.CheckSuite(
+                            createdAt = suiteCreatedAt,
+                            updatedAt = suiteUpdatedAt,
+                            app = GetPullRequestDetailQuery.App(name = appName),
+                            workflowRun =
+                                workflowId?.let { id ->
+                                    GetPullRequestDetailQuery.WorkflowRun(
+                                        workflow =
+                                            GetPullRequestDetailQuery.Workflow(
+                                                id = id,
+                                                name = id,
+                                            ),
+                                    )
+                                },
+                        ),
+                ),
+            onStatusContext = null,
+        )
 
     @Test
     fun `toPrChecksRollup returns null when no check nodes exist`() {

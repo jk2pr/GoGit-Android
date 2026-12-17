@@ -6,40 +6,89 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.apollo.exception.ApolloNetworkException
 import org.joda.time.DateTime
 import java.net.UnknownHostException
-import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Date
 
-fun String.toDate(): Date {
-    val dateTime = DateTime.parse(replace(" ", "T"))
-    return dateTime.toLocalDate().toDate()
+private val DISPLAY_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy")
+
+fun String.toInstant(): Instant {
+    val normalized = trim().replace(" ", "T")
+    return runCatching { OffsetDateTime.parse(normalized).toInstant() }
+        .recoverCatching { Instant.parse(normalized) }
+        .recoverCatching { Instant.ofEpochMilli(DateTime.parse(normalized).millis) }
+        .getOrThrow()
 }
 
-fun Date.formatDateRelativeToToday(): String {
+fun String.toDate(): Date = Date.from(toInstant())
+
+fun parseIsoTimestampMillis(raw: Any?): Long? {
+    val value = raw?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return runCatching { value.toInstant().toEpochMilli() }.getOrNull()
+}
+
+fun Date.formatDateRelativeToToday(
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
     val dateInstant = toInstant()
-    val localDateTime = LocalDateTime.ofInstant(dateInstant, ZoneId.systemDefault())
-    val localDate = localDateTime.toLocalDate()
+    val localDateTime = LocalDateTime.ofInstant(dateInstant, zoneId)
+    val elapsedSeconds = ChronoUnit.SECONDS.between(dateInstant, now)
+    if (elapsedSeconds < 0L) {
+        return localDateTime.format(DISPLAY_DATE_FORMATTER)
+    }
 
-    val today = LocalDate.now()
-    val now = LocalDateTime.now(ZoneId.systemDefault())
-
-    val daysDifference = ChronoUnit.DAYS.between(localDate, today)
-    val hoursDifference = ChronoUnit.HOURS.between(localDateTime, now)
-    val minutesDifference = ChronoUnit.MINUTES.between(localDateTime, now)
+    val elapsedMinutes = elapsedSeconds / 60L
+    val elapsedHours = elapsedMinutes / 60L
+    val elapsedDays = elapsedHours / 24L
 
     return when {
-        daysDifference == 0L && hoursDifference == 0L && minutesDifference == 0L -> "just now"
-        daysDifference == 0L && hoursDifference == 0L -> "$minutesDifference minutes ago"
-        daysDifference == 0L -> if (hoursDifference == 1L) "an hour ago" else "$hoursDifference hours ago"
-
-        daysDifference == 1L -> "Yesterday"
-        daysDifference < 7L -> "$daysDifference days ago"
-        daysDifference < 14L -> "last week"
-        else -> localDateTime.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+        elapsedMinutes == 0L -> "just now"
+        elapsedMinutes == 1L -> "1 minute ago"
+        elapsedMinutes < 60L -> "$elapsedMinutes minutes ago"
+        elapsedHours == 1L -> "an hour ago"
+        elapsedHours < 24L -> "$elapsedHours hours ago"
+        elapsedDays == 1L -> "Yesterday"
+        elapsedDays < 7L -> "$elapsedDays days ago"
+        elapsedDays < 14L -> "last week"
+        else -> localDateTime.format(DISPLAY_DATE_FORMATTER)
     }
+}
+
+fun Date.formatDateGroupHeader(
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val localDate = LocalDateTime.ofInstant(toInstant(), zoneId).toLocalDate()
+    val today = LocalDateTime.ofInstant(now, zoneId).toLocalDate()
+    return when (ChronoUnit.DAYS.between(localDate, today)) {
+        0L -> "Today"
+        1L -> "Yesterday"
+        else -> localDate.format(DISPLAY_DATE_FORMATTER)
+    }
+}
+
+fun Any?.formatRelativeTimestamp(
+    now: Instant = Instant.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val raw = this?.toString()?.trim().orEmpty()
+    if (raw.isBlank()) return ""
+    return runCatching {
+        raw.toDate().formatDateRelativeToToday(now = now, zoneId = zoneId)
+    }.getOrDefault(raw)
+}
+
+fun Any?.formatCalendarDate(zoneId: ZoneId = ZoneId.systemDefault()): String {
+    val raw = this?.toString()?.trim().orEmpty()
+    if (raw.isBlank()) return ""
+    return runCatching {
+        LocalDateTime.ofInstant(raw.toInstant(), zoneId).format(DISPLAY_DATE_FORMATTER)
+    }.getOrDefault(raw)
 }
 
 fun Int.formatNumber(): String =

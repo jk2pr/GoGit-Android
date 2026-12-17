@@ -21,6 +21,7 @@ query getRepoPullRequests($owner: String!, $repo: String!) {
                 mergedBy {
                     login
                 }
+                totalCommentsCount
                 comments {
                     totalCount
                 }

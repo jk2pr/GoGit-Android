@@ -23,8 +23,8 @@ import com.hoppers.type.PullRequestState
 import com.hoppers.type.RepositoryPermission
 import com.hoppers.type.StatusState
 import com.jk.gogit.extensions.GitHubApiException
-import com.jk.gogit.extensions.formatDateRelativeToToday
-import com.jk.gogit.extensions.toDate
+import com.jk.gogit.extensions.formatRelativeTimestamp
+import com.jk.gogit.extensions.parseIsoTimestampMillis
 import javax.inject.Inject
 
 interface IssuePrDetailDataSource {
@@ -448,11 +448,12 @@ class IssuePrDetailExecutor
                 else -> IssuePrState.CLOSED
             }
 
-        private fun formatTimestamp(raw: Any?): String = formatRelativeTimestamp(raw)
+        private fun formatTimestamp(raw: Any?): String = raw.formatRelativeTimestamp()
     }
 
 private data class TimedPrComment(
-    val sortKey: String,
+    val sortKey: Long,
+    val index: Int,
     val comment: IssuePrComment,
 )
 
@@ -463,12 +464,13 @@ internal fun GetPullRequestDetailQuery.PullRequest.toConversationComments(): Lis
                 node?.let {
                     add(
                         TimedPrComment(
-                            sortKey = it.createdAt.toString(),
+                            sortKey = parseIsoTimestampMillis(it.createdAt) ?: Long.MAX_VALUE,
+                            index = size,
                             comment =
                                 IssuePrComment(
                                     id = it.id,
                                     body = it.body,
-                                    createdAt = formatRelativeTimestamp(it.createdAt),
+                                    createdAt = it.createdAt.formatRelativeTimestamp(),
                                     authorLogin = it.author?.login.orEmpty(),
                                     authorAvatarUrl =
                                         it.author
@@ -489,12 +491,13 @@ internal fun GetPullRequestDetailQuery.PullRequest.toConversationComments(): Lis
                         val reviewState = review.state.toPrReviewState()
                         add(
                             TimedPrComment(
-                                sortKey = rawTimestamp,
+                                sortKey = parseIsoTimestampMillis(rawTimestamp) ?: Long.MAX_VALUE,
+                                index = size,
                                 comment =
                                     IssuePrComment(
                                         id = "review-${review.id}",
                                         body = review.body,
-                                        createdAt = formatRelativeTimestamp(rawTimestamp),
+                                        createdAt = rawTimestamp.formatRelativeTimestamp(),
                                         authorLogin = review.author?.login.orEmpty(),
                                         authorAvatarUrl =
                                             review.author
@@ -525,12 +528,13 @@ internal fun GetPullRequestDetailQuery.PullRequest.toConversationComments(): Lis
                         comment?.let {
                             add(
                                 TimedPrComment(
-                                    sortKey = it.createdAt.toString(),
+                                    sortKey = parseIsoTimestampMillis(it.createdAt) ?: Long.MAX_VALUE,
+                                    index = size,
                                     comment =
                                         IssuePrComment(
                                             id = "thread-${it.id}",
                                             body = it.body,
-                                            createdAt = formatRelativeTimestamp(it.createdAt),
+                                            createdAt = it.createdAt.formatRelativeTimestamp(),
                                             authorLogin = it.author?.login.orEmpty(),
                                             authorAvatarUrl =
                                                 it.author
@@ -549,7 +553,7 @@ internal fun GetPullRequestDetailQuery.PullRequest.toConversationComments(): Lis
         }
 
     return combined
-        .sortedBy { it.sortKey }
+        .sortedWith(compareBy<TimedPrComment> { it.sortKey }.thenBy { it.index })
         .map { it.comment }
         .distinctBy { it.id }
 }
@@ -561,7 +565,7 @@ internal fun GetPullRequestDetailQuery.PullRequest.toLatestReviews(): List<PrRev
             ?.mapNotNull { node ->
                 node?.takeIf { it.state != PullRequestReviewState.PENDING }?.let {
                     val rawTimestamp = (it.submittedAt ?: it.createdAt).toString()
-                    rawTimestamp to
+                    (parseIsoTimestampMillis(rawTimestamp) ?: Long.MAX_VALUE) to
                         PrReviewItem(
                             id = it.id,
                             authorLogin = it.author?.login.orEmpty(),
@@ -572,7 +576,7 @@ internal fun GetPullRequestDetailQuery.PullRequest.toLatestReviews(): List<PrRev
                                     .orEmpty(),
                             state = it.state.toPrReviewState(),
                             body = it.body,
-                            submittedAt = formatRelativeTimestamp(rawTimestamp),
+                            submittedAt = rawTimestamp.formatRelativeTimestamp(),
                         )
                 }
             }.orEmpty()
@@ -609,46 +613,129 @@ private fun PullRequestReviewState.toPrReviewState(): PrReviewState =
         else -> PrReviewState.PENDING
     }
 
-private fun formatRelativeTimestamp(raw: Any?): String {
-    val value = raw?.toString().orEmpty()
-    return runCatching {
-        value
-            .toDate()
-            .formatDateRelativeToToday()
-    }.getOrDefault(value)
-}
-
 internal fun GetPullRequestDetailQuery.StatusCheckRollup.toPrChecksRollup(): PrChecksRollup? {
-    val mappedItems =
-        contexts.nodes
-            ?.mapNotNull { node ->
-                node?.onCheckRun?.let { checkRun ->
-                    PrCheckItem(
-                        name = checkRun.name,
-                        status = checkRun.toPrCheckStatus(),
-                        appName = checkRun.checkSuite.app?.name,
-                        summary = checkRun.title?.takeIf { it.isNotBlank() },
-                        detailsUrl = (checkRun.detailsUrl ?: checkRun.permalink).toString(),
-                        isRequired = checkRun.isRequired,
-                    )
-                } ?: node?.onStatusContext?.let { statusContext ->
-                    PrCheckItem(
-                        name = statusContext.context,
-                        status = statusContext.state.toPrCheckStatus(),
-                        summary = statusContext.description?.takeIf { it.isNotBlank() },
-                        detailsUrl = statusContext.targetUrl?.toString(),
-                        isRequired = statusContext.isRequired,
-                    )
-                }
-            }.orEmpty()
+    val latestByKey = LinkedHashMap<CheckDedupKey, RankedCheckItem>()
+    contexts.nodes
+        .orEmpty()
+        .forEachIndexed { index, node ->
+            val candidate =
+                node?.onCheckRun?.toRankedCheckItem(index)
+                    ?: node?.onStatusContext?.toRankedCheckItem(index)
+                    ?: return@forEachIndexed
+            val existing = latestByKey[candidate.key]
+            if (existing == null || candidate.isNewerThan(existing)) {
+                latestByKey[candidate.key] = candidate
+            }
+        }
+
+    val deduplicatedItems =
+        latestByKey.values
+            .map { it.item }
             .sortedBy { it.status.ordinal }
 
-    if (mappedItems.isEmpty()) return null
+    if (deduplicatedItems.isEmpty()) return null
+
+    val overallStatus =
+        when {
+            deduplicatedItems.any { it.status == PrCheckStatus.FAILED } -> PrCheckStatus.FAILED
+            deduplicatedItems.any { it.status == PrCheckStatus.PENDING } -> PrCheckStatus.PENDING
+            deduplicatedItems.any { it.status == PrCheckStatus.PASSED } -> PrCheckStatus.PASSED
+            else -> state.toPrCheckStatus()
+        }
 
     return PrChecksRollup(
-        overallStatus = state.toPrCheckStatus(),
-        totalCount = contexts.totalCount.coerceAtLeast(mappedItems.size),
-        items = mappedItems,
+        overallStatus = overallStatus,
+        totalCount = deduplicatedItems.size,
+        items = deduplicatedItems,
+    )
+}
+
+private sealed interface CheckDedupKey {
+    data class Run(
+        val appName: String,
+        val workflowId: String,
+        val name: String,
+    ) : CheckDedupKey
+
+    data class Status(
+        val context: String,
+    ) : CheckDedupKey
+}
+
+private data class RankedCheckItem(
+    val key: CheckDedupKey,
+    val primaryTimestampMillis: Long,
+    val secondaryTimestampMillis: Long,
+    val index: Int,
+    val item: PrCheckItem,
+) {
+    fun isNewerThan(other: RankedCheckItem): Boolean =
+        when {
+            primaryTimestampMillis != other.primaryTimestampMillis ->
+                primaryTimestampMillis > other.primaryTimestampMillis
+            secondaryTimestampMillis != other.secondaryTimestampMillis ->
+                secondaryTimestampMillis > other.secondaryTimestampMillis
+            else -> index > other.index
+        }
+}
+
+private fun GetPullRequestDetailQuery.OnCheckRun.toRankedCheckItem(index: Int): RankedCheckItem {
+    val completedMillis = parseIsoTimestampMillis(completedAt)
+    val startedMillis = parseIsoTimestampMillis(startedAt)
+    val suiteUpdatedMillis = parseIsoTimestampMillis(checkSuite.updatedAt)
+    val suiteCreatedMillis = parseIsoTimestampMillis(checkSuite.createdAt)
+    return RankedCheckItem(
+        key =
+            CheckDedupKey.Run(
+                appName =
+                    checkSuite.app
+                        ?.name
+                        ?.trim()
+                        ?.lowercase()
+                        .orEmpty(),
+                workflowId =
+                    checkSuite.workflowRun
+                        ?.workflow
+                        ?.id
+                        ?.trim()
+                        .orEmpty(),
+                name = name.trim().lowercase(),
+            ),
+        primaryTimestampMillis =
+            completedMillis
+                ?: startedMillis
+                ?: suiteUpdatedMillis
+                ?: suiteCreatedMillis
+                ?: 0L,
+        secondaryTimestampMillis = startedMillis ?: suiteCreatedMillis ?: 0L,
+        index = index,
+        item =
+            PrCheckItem(
+                name = name,
+                status = toPrCheckStatus(),
+                appName = checkSuite.app?.name,
+                summary = title?.takeIf { it.isNotBlank() },
+                detailsUrl = (detailsUrl ?: permalink).toString(),
+                isRequired = isRequired,
+            ),
+    )
+}
+
+private fun GetPullRequestDetailQuery.OnStatusContext.toRankedCheckItem(index: Int): RankedCheckItem {
+    val createdMillis = parseIsoTimestampMillis(createdAt) ?: 0L
+    return RankedCheckItem(
+        key = CheckDedupKey.Status(context = context.trim().lowercase()),
+        primaryTimestampMillis = createdMillis,
+        secondaryTimestampMillis = createdMillis,
+        index = index,
+        item =
+            PrCheckItem(
+                name = context,
+                status = state.toPrCheckStatus(),
+                summary = description?.takeIf { it.isNotBlank() },
+                detailsUrl = targetUrl?.toString(),
+                isRequired = isRequired,
+            ),
     )
 }
 

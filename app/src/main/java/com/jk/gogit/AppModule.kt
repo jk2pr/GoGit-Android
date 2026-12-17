@@ -11,6 +11,9 @@ import com.jk.gogit.orgdetails.OrgDetailsExecutor
 import com.jk.gogit.orgdetails.OrgDetailsViewModel
 import com.jk.gogit.profile.UserProfileViewModel
 import com.jk.gogit.profile.services.UserProfileExecutor
+import com.jk.gogit.pullrequest.CreatePullRequestDataSource
+import com.jk.gogit.pullrequest.CreatePullRequestExecutor
+import com.jk.gogit.pullrequest.CreatePullRequestViewModel
 import com.jk.gogit.pullrequest.IssuePrDetailDataSource
 import com.jk.gogit.pullrequest.IssuePrDetailExecutor
 import com.jk.gogit.pullrequest.IssuePrDetailViewModel
@@ -53,6 +56,7 @@ val appModule =
         single<IssuePrDetailDataSource> { IssuePrDetailExecutor(get()) }
         single<PrChangedFilesDataSource> { PrChangedFilesExecutor(get()) }
         single<PullRequestListDataSource> { PullRequestListExecutor(get()) }
+        single<CreatePullRequestDataSource> { CreatePullRequestExecutor(get()) }
         viewModel { _ -> AuthViewModel() }
         viewModel { params -> FeedViewModel(feedExecutor = get(), dispatchers = get(), login = params.get()) }
         viewModel { params -> UserProfileViewModel(userProfileExecutor = get(), dispatchers = get(), login = params.get()) }
@@ -132,6 +136,15 @@ val appModule =
                 owner = params.get(),
                 repo = params.get(),
                 isPullRequest = params.get(),
+            )
+        }
+        viewModel { params ->
+            CreatePullRequestViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                owner = params.get(),
+                repo = params.get(),
+                initialHeadBranch = params.get(),
             )
         }
     }
