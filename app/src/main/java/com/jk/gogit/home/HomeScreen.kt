@@ -45,7 +45,7 @@ import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.home.model.Feed
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -55,16 +55,14 @@ fun HomeScreen() {
     val getAvatarUrl = AuthManager.getAvatarUrl()
     val viewModel = koinViewModel<FeedViewModel>(parameters = { parametersOf(login) })
     val navController = LocalNavController.current
-    val onSearchClick: () -> Unit = { navController.navigate(AppScreens.SEARCH.route) }
+    val onSearchClick: () -> Unit = { navController.navigate(AppRoute.Search) }
     val onProfileClick: () -> Unit = {
-        navController.currentBackStackEntry
-            ?.savedStateHandle
-            ?.set(AppScreens.USERPROFILE.route, login)
-        navController.navigate(AppScreens.USERPROFILE.route)
+        navController.navigate(AppRoute.UserProfile(login = login.orEmpty()))
     }
 
     Page(
         title = { Text(stringResource(id = R.string.app_name)) },
+        showNavigationIcon = false,
         menuItems =
             listOf(
                 DropdownMenuItemContent {
@@ -122,25 +120,21 @@ fun HomeScreen() {
                                 FeedItem(
                                     feed = items[it] as Feed,
                                     onActorClick = { feed ->
-                                        navController.currentBackStackEntry
-                                            ?.savedStateHandle
-                                            ?.set(AppScreens.USERPROFILE.route, feed.actor.login)
-                                        navController.navigate(AppScreens.USERPROFILE.route)
+                                        navController.navigate(
+                                            AppRoute.UserProfile(login = feed.actor.login),
+                                        )
                                     },
                                     onRepoClick = { url ->
                                         val parts = url.trimEnd('/').split("/")
                                         val owner = parts.getOrNull(4).orEmpty()
                                         val repo = parts.getOrNull(5).orEmpty()
                                         if (owner.isNotBlank() && repo.isNotBlank()) {
-                                            navController.currentBackStackEntry
-                                                ?.savedStateHandle
-                                                ?.let { s ->
-                                                    s.remove<Any>(AppScreens.REPOLIST.route)
-                                                    s[AppScreens.USERPROFILE.route] = owner
-                                                    s[AppScreens.REPODETAIL.route] = repo
-                                                }
-
-                                            navController.navigate(AppScreens.REPODETAIL.route)
+                                            navController.navigate(
+                                                AppRoute.RepoDetail(
+                                                    owner = owner,
+                                                    repoName = repo,
+                                                ),
+                                            )
                                         }
                                     },
                                 )
@@ -149,7 +143,11 @@ fun HomeScreen() {
                     }
                 }
 
-                is UiState.Error -> OfflineError(message = result.message)
+                is UiState.Error ->
+                    OfflineError(
+                        message = result.message,
+                        retryHandler = { viewModel.retry() },
+                    )
 
                 is UiState.Empty -> {}
             }

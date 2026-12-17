@@ -26,6 +26,10 @@ class OrgListViewModel(
         setState(mainState = MainState.FetchEvent)
     }
 
+    fun retry() {
+        setState(mainState = MainState.FetchEvent)
+    }
+
     @ExperimentalCoroutinesApi
     fun setState(mainState: MainState) =
         viewModelScope.launch {

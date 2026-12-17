@@ -16,10 +16,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.hoppers.fragment.Repos
 import com.jk.gogit.R
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 
 @Composable
 fun RepositoryItem(repo: Repos) {
@@ -32,14 +33,13 @@ fun RepositoryItem(repo: Repos) {
                 .fillMaxWidth()
                 .padding(vertical = 16.dp)
                 .clickable {
-                    localNavController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.let {
-                            it[AppScreens.USERPROFILE.route] = repo.owner.login
-                            it[AppScreens.REPOLIST.route] = repo.defaultBranchRef?.name.orEmpty()
-                            it[AppScreens.REPODETAIL.route] = repo.repoName
-                        }
-                    localNavController.navigate(AppScreens.REPODETAIL.route)
+                    localNavController.navigate(
+                        AppRoute.RepoDetail(
+                            owner = repo.owner.login,
+                            repoName = repo.repoName,
+                            branch = repo.defaultBranchRef?.name.orEmpty(),
+                        ),
+                    )
                 },
     ) {
         Text(
@@ -85,7 +85,7 @@ fun RepositoryItem(repo: Repos) {
             ) {
                 IconWithText(
                     res = R.drawable.baseline_star_24,
-                    tint = Color(android.graphics.Color.parseColor("#FFA500")),
+                    tint = Color("#FFA500".toColorInt()),
                     text = repo.stargazerCount.toString(),
                 )
 

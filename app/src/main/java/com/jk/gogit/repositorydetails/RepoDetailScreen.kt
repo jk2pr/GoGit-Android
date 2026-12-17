@@ -54,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
+import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.GetRepoDetailsQuery
@@ -64,7 +65,7 @@ import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.TitleText
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.overview.InfoRow
 import kotlinx.coroutines.launch
@@ -72,24 +73,12 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun RepoDetailScreen() {
-    val localNavyController = LocalNavController.current
-    val previousSavedState =
-        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
-    val currentSavedState =
-        remember { localNavyController.currentBackStackEntry?.savedStateHandle }
-    val login =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(AppScreens.USERPROFILE.route).orEmpty()
-        }
-    val repoName =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
-        }
-    val rawPath =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(AppScreens.REPOLIST.route)
-        }
+fun RepoDetailScreen(
+    login: String = "",
+    repoName: String = "",
+    rawPath: String? = null,
+    currentBackStackEntry: NavBackStackEntry? = null,
+) {
     if (login.isBlank() || repoName.isBlank()) {
         Page {
             OfflineError(message = "Repository details are unavailable.")
@@ -107,6 +96,7 @@ fun RepoDetailScreen() {
                 readmePath,
             )
         })
+    val currentSavedState = currentBackStackEntry?.savedStateHandle
     val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
     val needsRefresh by (
         needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
@@ -198,8 +188,6 @@ fun RepoDetail(
     onBranchSelected: (String) -> Unit,
 ) {
     val localNavController = LocalNavController.current
-    val savedStateHandle =
-        remember { localNavController.currentBackStackEntry?.savedStateHandle }
     val modalSheetState = rememberModalBottomSheetState()
     val coroutineScope = rememberCoroutineScope()
     var isSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -210,12 +198,13 @@ fun RepoDetail(
             label = "Issue",
             count = repo.issues.totalCount,
         ) {
-            savedStateHandle?.let {
-                it[NavigationArgs.USER_NAME] = repo.owner.login
-                it[NavigationArgs.REPO_NAME] = repo.name
-                it[NavigationArgs.IS_PULL_REQUEST] = false
-            }
-            localNavController.navigate(AppScreens.PULLREQUESTS.route)
+            localNavController.navigate(
+                AppRoute.PullRequests(
+                    owner = repo.owner.login,
+                    repoName = repo.name,
+                    isPullRequest = false,
+                ),
+            )
         }
 
         InfoRow(
@@ -223,12 +212,13 @@ fun RepoDetail(
             label = "Pull Requests",
             count = repo.pullRequests.totalCount,
         ) {
-            savedStateHandle?.let {
-                it[NavigationArgs.USER_NAME] = repo.owner.login
-                it[NavigationArgs.REPO_NAME] = repo.name
-                it[NavigationArgs.IS_PULL_REQUEST] = true
-            }
-            localNavController.navigate(AppScreens.PULLREQUESTS.route)
+            localNavController.navigate(
+                AppRoute.PullRequests(
+                    owner = repo.owner.login,
+                    repoName = repo.name,
+                    isPullRequest = true,
+                ),
+            )
         }
         InfoRow(
             iconId = R.drawable.baseline_star_24,
@@ -237,28 +227,24 @@ fun RepoDetail(
             tint = Color("#FFA500".toColorInt()),
         ) {
             if (repo.stargazerCount > 0) {
-                savedStateHandle?.let {
-                    it[NavigationArgs.USER_NAME] = repo.owner.login
-                    it[NavigationArgs.REPO_NAME] = repo.name
-                    it[NavigationArgs.FILTER] = "stargazers"
-                }
-                localNavController.navigate(AppScreens.USERLIST.route)
+                localNavController.navigate(
+                    AppRoute.UserList(
+                        login = repo.owner.login,
+                        filter = "stargazers",
+                        repoName = repo.name,
+                    ),
+                )
             }
         }
         InfoRow(iconId = R.drawable.baseline_fork_left_24, label = "Forks", count = repo.forkCount) {
             if (repo.forkCount > 0) {
-                savedStateHandle
-                    ?.keys()
-                    ?.toList()
-                    ?.filter { it != NavigationArgs.NEEDS_REFRESH }
-                    ?.forEach { savedStateHandle.remove<Any>(it) }
-
-                savedStateHandle?.let {
-                    it[AppScreens.REPOLIST.route] = repo.owner.login
-                    it[NavigationArgs.REPO_NAME] = repo.name
-                    it[NavigationArgs.FILTER] = "Forks"
-                }
-                localNavController.navigate(AppScreens.REPOLIST.route)
+                localNavController.navigate(
+                    AppRoute.RepoList(
+                        login = repo.owner.login,
+                        filter = "Forks",
+                        repoName = repo.name,
+                    ),
+                )
             }
         }
         InfoRow(
@@ -267,18 +253,13 @@ fun RepoDetail(
             count = repo.watchers.totalCount,
         ) {
             if (repo.watchers.totalCount > 0) {
-                savedStateHandle
-                    ?.keys()
-                    ?.toList()
-                    ?.filter { it != NavigationArgs.NEEDS_REFRESH }
-                    ?.forEach { savedStateHandle.remove<Any>(it) }
-
-                savedStateHandle?.let {
-                    it[NavigationArgs.USER_NAME] = repo.owner.login
-                    it[NavigationArgs.REPO_NAME] = repo.name
-                    it[NavigationArgs.FILTER] = "watchers"
-                }
-                localNavController.navigate(AppScreens.USERLIST.route)
+                localNavController.navigate(
+                    AppRoute.UserList(
+                        login = repo.owner.login,
+                        filter = "watchers",
+                        repoName = repo.name,
+                    ),
+                )
             }
         }
         HorizontalDivider()
@@ -313,14 +294,13 @@ fun RepoDetail(
             }
             HorizontalDivider()
             InfoRow(iconId = R.drawable.code_2_svgrepo_com, label = "Code") {
-                localNavController.currentBackStackEntry
-                    ?.savedStateHandle
-                    ?.let {
-                        it[AppScreens.USERPROFILE.route] = repo.owner.login
-                        it[AppScreens.REPOLIST.route] = selectedBranch
-                        it[AppScreens.REPODETAIL.route] = repo.name
-                    }
-                localNavController.navigate(AppScreens.REPOTREESCREEN.route)
+                localNavController.navigate(
+                    AppRoute.RepoTree(
+                        owner = repo.owner.login,
+                        repoName = repo.name,
+                        branch = selectedBranch.ifBlank { "HEAD" },
+                    ),
+                )
             }
             InfoRow(
                 iconId = R.drawable.commit_svgrepo_com,
@@ -331,15 +311,13 @@ fun RepoDetail(
                         ?.history
                         ?.totalCount,
             ) {
-                localNavController.currentBackStackEntry
-                    ?.savedStateHandle
-                    ?.let {
-                        it[AppScreens.USERPROFILE.route] = repo.owner.login
-                        it[AppScreens.REPOLIST.route] = selectedBranch
-                        it[AppScreens.REPODETAIL.route] = repo.name
-                    }
-
-                localNavController.navigate(AppScreens.COMMITLIST.route)
+                localNavController.navigate(
+                    AppRoute.CommitList(
+                        owner = repo.owner.login,
+                        repoName = repo.name,
+                        branchName = selectedBranch,
+                    ),
+                )
             }
         }
     }

@@ -25,7 +25,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.hoppers.fragment.UserFields
 import com.jk.gogit.R
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 
 @Composable
 fun UserItem(node: UserFields) {
@@ -38,10 +38,7 @@ fun UserItem(node: UserFields) {
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
                 .clickable {
-                    navController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(AppScreens.USERPROFILE.route, node.login)
-                    navController.navigate(AppScreens.USERPROFILE.route)
+                    navController.navigate(AppRoute.UserProfile(login = node.login))
                 },
     ) {
         Image(

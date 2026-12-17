@@ -20,11 +20,10 @@ import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import com.hoppers.fragment.Org
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 
 @Composable
 fun OrgItem(org: Org) {
-    LocalNavController.current
     val navController = LocalNavController.current
     Row(
         modifier =
@@ -32,10 +31,7 @@ fun OrgItem(org: Org) {
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
                 .clickable {
-                    navController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(AppScreens.ORGDETAIL.route, org.login)
-                    navController.navigate(AppScreens.ORGDETAIL.route)
+                    navController.navigate(AppRoute.OrgDetail(login = org.login))
                 },
     ) {
         Image(

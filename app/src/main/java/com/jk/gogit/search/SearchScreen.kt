@@ -46,8 +46,7 @@ import com.jk.gogit.components.RepositoryItem
 import com.jk.gogit.components.SearchComponent
 import com.jk.gogit.components.UserItem
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
-import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.pullrequest.GREEN_500
 import com.jk.gogit.pullrequest.MAGENTA_500
 import org.koin.androidx.compose.koinViewModel
@@ -101,7 +100,17 @@ fun SearchScreen() {
                         )
                     }
 
-                is UiState.Error -> OfflineError(message = result.message)
+                is UiState.Error ->
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        OfflineError(
+                            message = result.message,
+                            retryHandler = { viewModel.performSearch(debounceMs = 0L) },
+                        )
+                    }
+
                 is UiState.Empty -> {}
 
                 is UiState.Content<*> -> {
@@ -135,13 +144,14 @@ fun SearchScreen() {
                                         SearchIssueRow(
                                             item = node,
                                             onClick = {
-                                                navController.currentBackStackEntry?.savedStateHandle?.let { handle ->
-                                                    handle[NavigationArgs.USER_NAME] = node.owner
-                                                    handle[NavigationArgs.REPO_NAME] = node.repoName
-                                                    handle[NavigationArgs.ISSUE_NUMBER] = node.number
-                                                    handle[NavigationArgs.IS_PULL_REQUEST] = node.isPullRequest
-                                                }
-                                                navController.navigate(AppScreens.ISSUEPRDETAIL.route)
+                                                navController.navigate(
+                                                    AppRoute.IssuePrDetail(
+                                                        owner = node.owner,
+                                                        repoName = node.repoName,
+                                                        number = node.number,
+                                                        isPullRequest = node.isPullRequest,
+                                                    ),
+                                                )
                                             },
                                         )
                                 }

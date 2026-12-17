@@ -38,34 +38,28 @@ import androidx.compose.ui.unit.dp
 import com.hoppers.GetRepositoryTreeQuery
 import com.jk.gogit.R
 import com.jk.gogit.UiState
+import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
-import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.components.localproviders.LocalSnackBarHostState
+import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.navigation.FileContentCache
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun RepoTreeScreen() {
+fun RepoTreeScreen(
+    login: String = "",
+    repoName: String = "",
+    rawBranch: String? = null,
+) {
     val localNavyController = LocalNavController.current
-    val savedStateHandle =
-        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
-    val login =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.USERPROFILE.route).orEmpty()
-        }
-    val repoName =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
-        }
+    val snackbarHostState = LocalSnackBarHostState.current
     val branch =
-        remember(savedStateHandle) {
-            savedStateHandle
-                ?.get<String>(AppScreens.REPOLIST.route)
-                ?.takeIf { it.isNotBlank() && it != "null" }
-                ?: "HEAD"
-        }
+        rawBranch
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?: "HEAD"
     if (login.isBlank() || repoName.isBlank()) {
         Page(title = { Text(text = "Files") }) {
             OfflineError(message = "Repository files are unavailable.")
@@ -80,18 +74,28 @@ fun RepoTreeScreen() {
     val result = viewModel.userListStateFlow.collectAsState().value
 
     LaunchedEffect(result) {
-        if (result is UiState.Content<*>) {
-            val d = result.data as PathToFile
-            data.clear()
-            data.addAll(d.file)
-            val existingIndex = filePath.indexOfFirst { it.path == d.path }
-            if (existingIndex >= 0) {
-                filePath.removeRange(existingIndex + 1, filePath.size)
-                filePath[existingIndex] = d
-            } else {
-                filePath.add(d)
+        when (result) {
+            is UiState.Content<*> -> {
+                val d = result.data as PathToFile
+                data.clear()
+                data.addAll(d.file)
+                val existingIndex = filePath.indexOfFirst { it.path == d.path }
+                if (existingIndex >= 0) {
+                    filePath.removeRange(existingIndex + 1, filePath.size)
+                    filePath[existingIndex] = d
+                } else {
+                    filePath.add(d)
+                }
+                currentPath = d.path
             }
-            currentPath = d.path
+
+            is UiState.Error -> {
+                if (data.isNotEmpty()) {
+                    snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(result.message))
+                }
+            }
+
+            else -> Unit
         }
     }
 
@@ -119,14 +123,17 @@ fun RepoTreeScreen() {
             }
         } else {
             val activePath = filePath.lastOrNull()?.path ?: currentPath
-            localNavyController.currentBackStackEntry?.savedStateHandle?.let {
-                it[NavigationArgs.FILE_NAME] = tree.name
-                it[NavigationArgs.FILE_CONTENT] = tree.`object`?.onBlob?.text
-                it[NavigationArgs.USER_NAME] = login
-                it[NavigationArgs.REPO_NAME] = repoName
-                it[NavigationArgs.FILTER] = activePath
-            }
-            localNavyController.navigate(AppScreens.FILECONTENT.route)
+            val blobText = tree.`object`?.onBlob?.text
+            val contentKey = FileContentCache.put(blobText.orEmpty())
+            localNavyController.navigate(
+                AppRoute.FileContent(
+                    fileName = tree.name,
+                    owner = login,
+                    repoName = repoName,
+                    refPath = activePath,
+                    contentKey = contentKey,
+                ),
+            )
         }
     }
 
@@ -137,7 +144,15 @@ fun RepoTreeScreen() {
             }
             when {
                 result is UiState.Error && data.isEmpty() -> {
-                    OfflineError(message = result.message)
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        OfflineError(
+                            message = result.message,
+                            retryHandler = { viewModel.retry(currentPath) },
+                        )
+                    }
                 }
 
                 result is UiState.Loading && data.isEmpty() -> {
@@ -150,9 +165,6 @@ fun RepoTreeScreen() {
                 }
 
                 else -> {
-                    if (result is UiState.Error) {
-                        OfflineError(message = result.message)
-                    }
                     Form(
                         filePath = filePath,
                         data = data,

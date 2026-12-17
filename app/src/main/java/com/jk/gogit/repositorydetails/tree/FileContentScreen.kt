@@ -32,34 +32,17 @@ import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.isMarkdownFileName
-import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.navigation.FileContentCache
 
 @Composable
-fun FileContentScreen() {
-    val localNavyController = LocalNavController.current
-    val savedStateHandle =
-        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
-    val fileContent =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.FILE_CONTENT).orEmpty()
-        }
-    val fileName =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.FILE_NAME).orEmpty()
-        }
-    val owner =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.USER_NAME)
-        }
-    val repo =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.REPO_NAME)
-        }
-    val refPath =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(NavigationArgs.FILTER).orEmpty()
-        }
+fun FileContentScreen(
+    fileName: String = "",
+    owner: String? = null,
+    repo: String? = null,
+    refPath: String = "",
+    contentKey: String = "",
+) {
+    val fileContent = remember(contentKey) { FileContentCache.get(contentKey).orEmpty() }
     val branch = remember(refPath) { refPath.substringBefore(":", "") }
     val directoryPath = remember(refPath) { refPath.substringAfter(":", "") }
     val isMarkdown = remember(fileName) { isMarkdownFileName(fileName) }

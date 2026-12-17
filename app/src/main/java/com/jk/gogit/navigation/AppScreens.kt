@@ -1,55 +1,106 @@
 package com.jk.gogit.navigation
 
-sealed class AppScreens(
-    val route: String,
-) {
-    data object LOGIN : AppScreens(ScreenName.LOGIN_SCREEN)
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
+import kotlinx.serialization.Serializable
 
-    data object HOME : AppScreens(ScreenName.HOME_SCREEN)
+@Serializable
+sealed interface AppRoute {
+    @Serializable
+    data object Login : AppRoute
 
-    data object USERPROFILE : AppScreens(ScreenName.USER_PROFILE_SCREEN)
+    @Serializable
+    data object Home : AppRoute
 
-    data object USERLIST : AppScreens(ScreenName.USER_LIST_SCREEN)
+    @Serializable
+    data object Search : AppRoute
 
-    data object REPOLIST : AppScreens(ScreenName.REPO_LIST_SCREEN)
+    @Serializable
+    data class UserProfile(
+        val login: String,
+    ) : AppRoute
 
-    data object SEARCH : AppScreens(ScreenName.SEARCH_SCREEN)
+    @Serializable
+    data class UserList(
+        val login: String,
+        val filter: String,
+        val repoName: String = "",
+    ) : AppRoute
 
-    data object REPODETAIL : AppScreens(ScreenName.REPO_DETAIL_SCREEN)
+    @Serializable
+    data class RepoList(
+        val login: String,
+        val isStarred: Boolean = false,
+        val isOrg: Boolean = false,
+        val filter: String = "",
+        val repoName: String = "",
+    ) : AppRoute
 
-    data object PULLREQUESTS : AppScreens(ScreenName.PULL_REQUESTS_SCREEN)
+    @Serializable
+    data class RepoDetail(
+        val owner: String,
+        val repoName: String,
+        val branch: String = "",
+    ) : AppRoute
 
-    data object REPOTREESCREEN : AppScreens(ScreenName.REPOTREESCREEN)
+    @Serializable
+    data class PullRequests(
+        val owner: String,
+        val repoName: String,
+        val isPullRequest: Boolean,
+    ) : AppRoute
 
-    data object ORGLIST : AppScreens(ScreenName.ORGLIST_SCREEN)
+    @Serializable
+    data class IssuePrDetail(
+        val owner: String,
+        val repoName: String,
+        val number: Int,
+        val isPullRequest: Boolean,
+    ) : AppRoute
 
-    data object ORGDETAIL : AppScreens(ScreenName.ORGDETAIL_SCREEN)
+    @Serializable
+    data class PrChangedFiles(
+        val owner: String,
+        val repoName: String,
+        val number: Int,
+    ) : AppRoute
 
-    data object COMMITLIST : AppScreens(ScreenName.COMMIT_LIST_SCREEN)
+    @Serializable
+    data class RepoTree(
+        val owner: String,
+        val repoName: String,
+        val branch: String = "HEAD",
+    ) : AppRoute
 
-    data object FILECONTENT : AppScreens(ScreenName.FILE_CONTENT_SCREEN)
+    @Serializable
+    data class CommitList(
+        val owner: String,
+        val repoName: String,
+        val branchName: String = "",
+    ) : AppRoute
 
-    data object ISSUEPRDETAIL : AppScreens(ScreenName.ISSUE_PR_DETAIL_SCREEN)
+    @Serializable
+    data class OrgList(
+        val login: String,
+    ) : AppRoute
 
-    data object PRCHANGEDFILES : AppScreens(ScreenName.PR_CHANGED_FILES_SCREEN)
+    @Serializable
+    data class OrgDetail(
+        val login: String,
+    ) : AppRoute
 
-    class ScreenName {
-        companion object {
-            const val LOGIN_SCREEN: String = "login_screen"
-            const val HOME_SCREEN: String = "home_screen"
-            const val USER_PROFILE_SCREEN: String = "user_profile_screen"
-            const val USER_LIST_SCREEN: String = "user_list_screen"
-            const val REPO_LIST_SCREEN: String = "repo_list_screen"
-            const val SEARCH_SCREEN: String = "search_screen"
-            const val REPO_DETAIL_SCREEN: String = "repo_detail_screen"
-            const val PULL_REQUESTS_SCREEN: String = "pull_requests_screen"
-            const val REPOTREESCREEN: String = "repo_trees_screen"
-            const val ORGLIST_SCREEN: String = "org_list_screen"
-            const val ORGDETAIL_SCREEN: String = "org_detail_screen"
-            const val COMMIT_LIST_SCREEN: String = "commit_list_screen"
-            const val FILE_CONTENT_SCREEN: String = "file_content_screen"
-            const val ISSUE_PR_DETAIL_SCREEN: String = "issue_pr_detail_screen"
-            const val PR_CHANGED_FILES_SCREEN: String = "pr_changed_files_screen"
-        }
-    }
+    @Serializable
+    data class FileContent(
+        val fileName: String,
+        val owner: String,
+        val repoName: String,
+        val refPath: String,
+        val contentKey: String,
+    ) : AppRoute
+}
+
+fun NavController.parentBackStackEntry(entry: NavBackStackEntry): NavBackStackEntry? {
+    val stack = currentBackStack.value
+    val index = stack.indexOfFirst { it.id == entry.id }
+    return if (index > 0) stack[index - 1] else null
 }

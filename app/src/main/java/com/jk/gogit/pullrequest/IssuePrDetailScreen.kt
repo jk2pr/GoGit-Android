@@ -91,33 +91,21 @@ import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
-import com.jk.gogit.navigation.AppScreens
-import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.ui.theme.GoGitTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun IssuePrDetailScreen() {
+fun IssuePrDetailScreen(
+    owner: String = "",
+    repo: String = "",
+    number: Int = 0,
+    isPullRequest: Boolean = false,
+    onNeedsParentRefresh: () -> Unit = {},
+) {
     val navController = LocalNavController.current
-    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
-    val owner =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-        }
-    val repo =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-        }
-    val number =
-        remember(previousSavedState) {
-            previousSavedState?.get<Int>(NavigationArgs.ISSUE_NUMBER) ?: 0
-        }
-    val isPullRequest =
-        remember(previousSavedState) {
-            previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: false
-        }
 
     val viewModel =
         koinViewModel<IssuePrDetailViewModel>(
@@ -138,7 +126,7 @@ fun IssuePrDetailScreen() {
 
     LaunchedEffect(mutationCount) {
         if (mutationCount > 0) {
-            previousSavedState?.set(NavigationArgs.NEEDS_REFRESH, true)
+            onNeedsParentRefresh()
         }
     }
 
@@ -213,15 +201,10 @@ fun IssuePrDetailScreen() {
             is UiState.Loading -> CircularProgressIndicator()
 
             is UiState.Error ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OfflineError(message = result.message)
-                    TextButton(onClick = { viewModel.loadDetail() }) {
-                        Text(text = "Retry")
-                    }
-                }
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.loadDetail() },
+                )
 
             is UiState.Empty -> Unit
 
@@ -256,19 +239,17 @@ fun IssuePrDetailScreen() {
                     },
                     onAuthorClick = { login ->
                         if (login.isNotBlank()) {
-                            navController.currentBackStackEntry
-                                ?.savedStateHandle
-                                ?.set(AppScreens.USERPROFILE.route, login)
-                            navController.navigate(AppScreens.USERPROFILE.route)
+                            navController.navigate(AppRoute.UserProfile(login = login))
                         }
                     },
                     onChangedFilesClick = {
-                        navController.currentBackStackEntry?.savedStateHandle?.apply {
-                            set(NavigationArgs.USER_NAME, owner)
-                            set(NavigationArgs.REPO_NAME, repo)
-                            set(NavigationArgs.ISSUE_NUMBER, number)
-                        }
-                        navController.navigate(AppScreens.PRCHANGEDFILES.route)
+                        navController.navigate(
+                            AppRoute.PrChangedFiles(
+                                owner = owner,
+                                repoName = repo,
+                                number = number,
+                            ),
+                        )
                     },
                     onOpenReviewDialog = { showReviewDialog = true },
                 )

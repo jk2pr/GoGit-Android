@@ -71,7 +71,7 @@ fun Throwable.printifyMessage(): String {
             if (root.statusCode == 401) {
                 "Unauthorized access, Please login again"
             } else {
-                "Something went wrong, Pleas try again"
+                "Something went wrong, Please try again"
             }
 
         is ApolloNetworkException,
@@ -79,7 +79,7 @@ fun Throwable.printifyMessage(): String {
         -> "No Internet Connection"
 
         is IllegalStateException -> "Access to this data is restricted by organization."
-        else -> "Something went wrong, Pleas try again"
+        else -> "Something went wrong, Please try again"
     }
 }
 /*return when {

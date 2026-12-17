@@ -27,12 +27,16 @@ class RepoTreeViewModel(
         setState(MainState.FeedEvent)
     }
 
+    fun retry(path: String = basePath) {
+        setState(MainState.RefreshEvent(path))
+    }
+
     fun setState(mainState: MainState) =
         viewModelScope.launch {
             when (mainState) {
                 is MainState.FeedEvent -> {
                     flow {
-                        //  emit(UiState.Loading)
+                        emit(UiState.Loading)
                         val result =
                             repoTreeExecutor.execute(
                                 user = login,
@@ -47,7 +51,7 @@ class RepoTreeViewModel(
                             )
                         emit(UiState.Content(pathToFile))
                     }.catch {
-                        // emit(UiState.Error(it.message.toString()))
+                        emit(UiState.Error(it.printifyMessage()))
                     }.flowOn(dispatchers.main)
                         .collect {
                             _userListStateFlow.value = it

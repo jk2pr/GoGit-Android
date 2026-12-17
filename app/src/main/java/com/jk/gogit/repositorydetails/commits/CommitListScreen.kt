@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -29,33 +28,18 @@ import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.UiState
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
-import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.navigation.AppScreens
 import com.jk.gogit.repositorydetails.commits.CommitListExecutor.CommitData
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun CommitListScreen() {
-    val localNavyController = LocalNavController.current
-    val savedStateHandle =
-        remember { localNavyController.previousBackStackEntry?.savedStateHandle }
-
-    val login =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.USERPROFILE.route)
-                ?: AuthManager.getLogin().orEmpty()
-        }
-    val branchName =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.REPOLIST.route).orEmpty()
-        }
-    val repoName =
-        remember(savedStateHandle) {
-            savedStateHandle?.get<String>(AppScreens.REPODETAIL.route).orEmpty()
-        }
-
-    if (login.isBlank() || repoName.isBlank()) {
+fun CommitListScreen(
+    login: String = AuthManager.getLogin().orEmpty(),
+    branchName: String = "",
+    repoName: String = "",
+) {
+    val resolvedLogin = login.ifBlank { AuthManager.getLogin().orEmpty() }
+    if (resolvedLogin.isBlank() || repoName.isBlank()) {
         Page(title = { Text(text = "Commits") }) {
             OfflineError(message = "Commits are unavailable.")
         }
@@ -64,7 +48,7 @@ fun CommitListScreen() {
 
     val viewModel =
         koinViewModel<CommitListViewModel>(
-            parameters = { parametersOf(login, branchName, repoName) },
+            parameters = { parametersOf(resolvedLogin, branchName, repoName) },
         )
 
     Page(title = {
@@ -73,7 +57,12 @@ fun CommitListScreen() {
         when (val result = viewModel.commListStateFlow.collectAsState().value) {
             is UiState.Loading -> CircularProgressIndicator()
 
-            is UiState.Error -> OfflineError(message = result.message)
+            is UiState.Error ->
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
+
             is UiState.Empty -> {}
             is UiState.Content<*> -> {
                 @Suppress("UNCHECKED_CAST")

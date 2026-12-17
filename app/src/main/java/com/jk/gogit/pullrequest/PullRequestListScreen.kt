@@ -25,7 +25,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.DropdownMenuItemContent
@@ -50,7 +50,7 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.extensions.toColor
-import com.jk.gogit.navigation.AppScreens
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
 import org.koin.androidx.compose.koinViewModel
@@ -60,22 +60,15 @@ val GREEN_500 = "#1B5E20".toColor()
 val MAGENTA_500 = "#8250F4".toColor()
 
 @Composable
-fun PullRequestListScreen() {
+fun PullRequestListScreen(
+    owner: String = "",
+    repoName: String = "",
+    isPullRequest: Boolean = true,
+    currentBackStackEntry: NavBackStackEntry? = null,
+    onNeedsParentRefresh: () -> Unit = {},
+) {
     val navController = LocalNavController.current
-    val previousSavedState = remember { navController.previousBackStackEntry?.savedStateHandle }
-    val currentSavedState = remember { navController.currentBackStackEntry?.savedStateHandle }
-    val owner =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.USER_NAME).orEmpty()
-        }
-    val repoName =
-        remember(previousSavedState) {
-            previousSavedState?.get<String>(NavigationArgs.REPO_NAME).orEmpty()
-        }
-    val isPullRequest =
-        remember(previousSavedState) {
-            previousSavedState?.get<Boolean>(NavigationArgs.IS_PULL_REQUEST) ?: true
-        }
+    val currentSavedState = currentBackStackEntry?.savedStateHandle
 
     val viewModel =
         koinViewModel<PullRequestListViewModel>(
@@ -95,7 +88,7 @@ fun PullRequestListScreen() {
     LaunchedEffect(needsRefresh) {
         if (needsRefresh) {
             currentSavedState?.set(NavigationArgs.NEEDS_REFRESH, false)
-            previousSavedState?.set(NavigationArgs.NEEDS_REFRESH, true)
+            onNeedsParentRefresh()
             viewModel.refresh()
         }
     }
@@ -146,15 +139,10 @@ fun PullRequestListScreen() {
             is UiState.Loading -> CircularProgressIndicator()
 
             is UiState.Error ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OfflineError(message = result.message)
-                    TextButton(onClick = { viewModel.loadItems() }) {
-                        Text(text = "Retry")
-                    }
-                }
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.loadItems() },
+                )
 
             is UiState.Empty -> Unit
 
@@ -190,14 +178,14 @@ fun PullRequestListScreen() {
                                     item = item,
                                     onClick = {
                                         if (owner.isNotBlank() && repoName.isNotBlank()) {
-                                            currentSavedState?.let { handle ->
-                                                handle[NavigationArgs.USER_NAME] = owner
-                                                handle[NavigationArgs.REPO_NAME] = repoName
-                                                handle[NavigationArgs.ISSUE_NUMBER] = item.number
-                                                handle[NavigationArgs.IS_PULL_REQUEST] =
-                                                    item.isPullRequest
-                                            }
-                                            navController.navigate(AppScreens.ISSUEPRDETAIL.route)
+                                            navController.navigate(
+                                                AppRoute.IssuePrDetail(
+                                                    owner = owner,
+                                                    repoName = repoName,
+                                                    number = item.number,
+                                                    isPullRequest = item.isPullRequest,
+                                                ),
+                                            )
                                         }
                                     },
                                 )
