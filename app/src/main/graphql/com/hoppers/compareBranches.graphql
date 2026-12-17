@@ -1,0 +1,52 @@
+query compareBranches(
+    $baseOwner: String!
+    $baseRepo: String!
+    $baseBranch: String!
+    $compareRef: String!
+    $prHeadRefName: String!
+) {
+    repository(owner: $baseOwner, name: $baseRepo) {
+        ref(qualifiedName: $baseBranch) {
+            name
+            compare(headRef: $compareRef) {
+                status
+                aheadBy
+                behindBy
+                commits(first: 20) {
+                    totalCount
+                    nodes {
+                        abbreviatedOid
+                        messageHeadline
+                        messageBody
+                        authoredDate
+                        author {
+                            name
+                            user {
+                                login
+                                avatarUrl
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        pullRequests(
+            states: [OPEN]
+            baseRefName: $baseBranch
+            headRefName: $prHeadRefName
+            first: 5
+        ) {
+            nodes {
+                number
+                title
+                isDraft
+                author {
+                    login
+                }
+                headRepository {
+                    nameWithOwner
+                }
+            }
+        }
+    }
+}

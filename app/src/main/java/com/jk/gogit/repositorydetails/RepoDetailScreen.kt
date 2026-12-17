@@ -292,6 +292,29 @@ fun RepoDetail(
                     Text(text = "Change branch")
                 }
             }
+            val defaultBranchName = repo.defaultBranchRef?.name.orEmpty()
+            val showCompareShortcut =
+                repo.isFork || (selectedBranch.isNotBlank() && defaultBranchName.isNotBlank() && selectedBranch != defaultBranchName)
+            if (showCompareShortcut) {
+                HorizontalDivider()
+                InfoRow(
+                    iconId = R.drawable.git_pull_request_merge,
+                    label =
+                        if (repo.isFork && selectedBranch == defaultBranchName) {
+                            "Contribute · Open pull request"
+                        } else {
+                            "Compare & pull request"
+                        },
+                ) {
+                    localNavController.navigate(
+                        AppRoute.CreatePullRequest(
+                            owner = repo.owner.login,
+                            repoName = repo.name,
+                            initialHeadBranch = selectedBranch,
+                        ),
+                    )
+                }
+            }
             HorizontalDivider()
             InfoRow(iconId = R.drawable.code_2_svgrepo_com, label = "Code") {
                 localNavController.navigate(

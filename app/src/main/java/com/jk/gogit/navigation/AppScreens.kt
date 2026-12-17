@@ -59,6 +59,13 @@ sealed interface AppRoute {
     ) : AppRoute
 
     @Serializable
+    data class CreatePullRequest(
+        val owner: String,
+        val repoName: String,
+        val initialHeadBranch: String = "",
+    ) : AppRoute
+
+    @Serializable
     data class PrChangedFiles(
         val owner: String,
         val repoName: String,

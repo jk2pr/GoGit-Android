@@ -1,0 +1,31 @@
+mutation createPullRequest(
+    $repositoryId: ID!
+    $baseRefName: String!
+    $headRefName: String!
+    $headRepositoryId: ID
+    $title: String!
+    $body: String
+    $draft: Boolean
+    $maintainerCanModify: Boolean
+) {
+    createPullRequest(
+        input: {
+            repositoryId: $repositoryId
+            baseRefName: $baseRefName
+            headRefName: $headRefName
+            headRepositoryId: $headRepositoryId
+            title: $title
+            body: $body
+            draft: $draft
+            maintainerCanModify: $maintainerCanModify
+        }
+    ) {
+        pullRequest {
+            id
+            number
+            title
+            isDraft
+            state
+        }
+    }
+}

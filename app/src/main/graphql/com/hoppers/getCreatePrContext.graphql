@@ -1,0 +1,45 @@
+query getCreatePrContext($owner: String!, $repo: String!) {
+    repository(owner: $owner, name: $repo) {
+        id
+        name
+        nameWithOwner
+        isFork
+        viewerPermission
+        owner {
+            login
+        }
+        defaultBranchRef {
+            name
+        }
+        refs(refPrefix: "refs/heads/", first: 100) {
+            nodes {
+                name
+            }
+        }
+        pullRequestTemplates {
+            filename
+            body
+        }
+        parent {
+            id
+            name
+            nameWithOwner
+            viewerPermission
+            owner {
+                login
+            }
+            defaultBranchRef {
+                name
+            }
+            refs(refPrefix: "refs/heads/", first: 100) {
+                nodes {
+                    name
+                }
+            }
+            pullRequestTemplates {
+                filename
+                body
+            }
+        }
+    }
+}

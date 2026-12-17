@@ -1,0 +1,306 @@
+package com.jk.gogit.pullrequest
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.jk.gogit.DispatcherProvider
+import com.jk.gogit.UiState
+import com.jk.gogit.extensions.printifyMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class CreatePullRequestViewModel(
+    private val dataSource: CreatePullRequestDataSource,
+    private val dispatchers: DispatcherProvider,
+    private val owner: String,
+    private val repo: String,
+    private val initialHeadBranch: String = "",
+) : ViewModel() {
+    private val _contextStateFlow =
+        MutableStateFlow<UiState<CreatePrContextUiModel>>(UiState.Loading)
+    val contextStateFlow = _contextStateFlow.asStateFlow()
+
+    private val _formStateFlow = MutableStateFlow<CreatePullRequestFormState?>(null)
+    val formStateFlow = _formStateFlow.asStateFlow()
+
+    private val _comparisonStateFlow =
+        MutableStateFlow<CreatePrComparisonState>(CreatePrComparisonState.Idle)
+    val comparisonStateFlow = _comparisonStateFlow.asStateFlow()
+
+    private val _submitStateFlow = MutableStateFlow<CreatePrSubmitState>(CreatePrSubmitState.Idle)
+    val submitStateFlow = _submitStateFlow.asStateFlow()
+
+    private val _createdPrFlow = MutableStateFlow<CreatedPullRequestResult?>(null)
+    val createdPrFlow = _createdPrFlow.asStateFlow()
+
+    private var hasUserEditedTitle = false
+    private var hasUserEditedBody = false
+    private var compareJob: Job? = null
+
+    init {
+        loadContext()
+    }
+
+    fun loadContext() {
+        compareJob?.cancel()
+        viewModelScope.launch(dispatchers.main) {
+            _contextStateFlow.value = UiState.Loading
+            _comparisonStateFlow.value = CreatePrComparisonState.Idle
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.fetchContext(owner = owner, repo = repo)
+                }
+            }.onSuccess { context ->
+                _contextStateFlow.value = UiState.Content(context)
+                val parent = context.parentRepo
+                val defaultBaseRepo = if (context.isFork && parent != null) parent else context.currentRepo
+                val availableBaseRepos =
+                    if (context.isFork && parent != null) {
+                        listOf(parent, context.currentRepo)
+                    } else {
+                        listOf(context.currentRepo)
+                    }
+                val baseBranch =
+                    defaultBaseRepo.defaultBranch.ifBlank {
+                        defaultBaseRepo.branches.firstOrNull().orEmpty()
+                    }
+                val initialHead =
+                    resolveInitialHeadBranch(
+                        context = context,
+                        baseRepo = defaultBaseRepo,
+                        baseBranch = baseBranch,
+                    )
+                val initialBody =
+                    if (!hasUserEditedBody) {
+                        defaultBaseRepo.pullRequestTemplate.orEmpty()
+                    } else {
+                        _formStateFlow.value?.body.orEmpty()
+                    }
+
+                _formStateFlow.value =
+                    CreatePullRequestFormState(
+                        baseRepo = defaultBaseRepo,
+                        headRepo = context.currentRepo,
+                        availableBaseRepos = availableBaseRepos,
+                        baseBranch = baseBranch,
+                        headBranch = initialHead,
+                        body = initialBody,
+                    )
+
+                triggerComparison()
+            }.onFailure { error ->
+                _contextStateFlow.value = UiState.Error(error.printifyMessage())
+            }
+        }
+    }
+
+    fun selectBaseRepository(repoTarget: CreatePrRepoTarget) {
+        val current = _formStateFlow.value ?: return
+        if (current.baseRepo.id == repoTarget.id) return
+
+        val nextBaseBranch =
+            repoTarget.defaultBranch.ifBlank {
+                repoTarget.branches.firstOrNull().orEmpty()
+            }
+        val nextBody =
+            if (!hasUserEditedBody) {
+                repoTarget.pullRequestTemplate.orEmpty()
+            } else {
+                current.body
+            }
+
+        _formStateFlow.value =
+            current.copy(
+                baseRepo = repoTarget,
+                baseBranch = nextBaseBranch,
+                body = nextBody,
+            )
+        triggerComparison()
+    }
+
+    fun selectBaseBranch(branch: String) {
+        val current = _formStateFlow.value ?: return
+        if (current.baseBranch == branch) return
+        _formStateFlow.value = current.copy(baseBranch = branch)
+        triggerComparison()
+    }
+
+    fun selectHeadBranch(branch: String) {
+        val current = _formStateFlow.value ?: return
+        if (current.headBranch == branch) return
+        _formStateFlow.value = current.copy(headBranch = branch)
+        triggerComparison()
+    }
+
+    fun updateTitle(title: String) {
+        val current = _formStateFlow.value ?: return
+        hasUserEditedTitle = true
+        _formStateFlow.value = current.copy(title = title)
+        if (_submitStateFlow.value is CreatePrSubmitState.Error) {
+            _submitStateFlow.value = CreatePrSubmitState.Idle
+        }
+    }
+
+    fun updateBody(body: String) {
+        val current = _formStateFlow.value ?: return
+        hasUserEditedBody = true
+        _formStateFlow.value = current.copy(body = body)
+    }
+
+    fun updateSubmitMode(mode: CreatePrSubmitMode) {
+        val current = _formStateFlow.value ?: return
+        _formStateFlow.value = current.copy(submitMode = mode)
+    }
+
+    fun updateMaintainerCanModify(allowed: Boolean) {
+        val current = _formStateFlow.value ?: return
+        _formStateFlow.value = current.copy(maintainerCanModify = allowed)
+    }
+
+    fun retryComparison() {
+        triggerComparison()
+    }
+
+    fun submitPullRequest() {
+        val form = _formStateFlow.value ?: return
+        val comparisonState = _comparisonStateFlow.value
+        val comparison = (comparisonState as? CreatePrComparisonState.Loaded)?.comparison ?: return
+
+        if (_submitStateFlow.value is CreatePrSubmitState.Submitting) return
+        if (form.baseBranch.isBlank() || form.headBranch.isBlank()) return
+        if (!comparison.hasChangesToCompare || comparison.existingOpenPr != null) return
+
+        val trimmedTitle = form.title.trim()
+        if (trimmedTitle.isEmpty()) {
+            _submitStateFlow.value = CreatePrSubmitState.Error("Pull request title cannot be empty.")
+            return
+        }
+
+        val headRefName =
+            if (form.isCrossRepo) {
+                "${form.headRepo.owner}:${form.headBranch}"
+            } else {
+                form.headBranch
+            }
+        val headRepoId = if (form.isCrossRepo) form.headRepo.id else null
+
+        viewModelScope.launch(dispatchers.main) {
+            _submitStateFlow.value = CreatePrSubmitState.Submitting
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.createPullRequest(
+                        baseRepoId = form.baseRepo.id,
+                        baseBranch = form.baseBranch,
+                        headRefName = headRefName,
+                        headRepoId = headRepoId,
+                        title = trimmedTitle,
+                        body = form.body,
+                        isDraft = form.submitMode == CreatePrSubmitMode.DRAFT,
+                        maintainerCanModify = if (form.isCrossRepo) form.maintainerCanModify else true,
+                    )
+                }
+            }.onSuccess { result ->
+                _submitStateFlow.value = CreatePrSubmitState.Idle
+                _createdPrFlow.value = result
+            }.onFailure { error ->
+                _submitStateFlow.value = CreatePrSubmitState.Error(error.printifyMessage())
+            }
+        }
+    }
+
+    fun clearSubmitError() {
+        if (_submitStateFlow.value is CreatePrSubmitState.Error) {
+            _submitStateFlow.value = CreatePrSubmitState.Idle
+        }
+    }
+
+    fun consumeCreatedPr() {
+        _createdPrFlow.value = null
+    }
+
+    private fun resolveInitialHeadBranch(
+        context: CreatePrContextUiModel,
+        baseRepo: CreatePrRepoTarget,
+        baseBranch: String,
+    ): String {
+        val headBranches = context.currentRepo.branches
+        val normalizedInitial = initialHeadBranch.trim()
+        if (normalizedInitial.isNotBlank() && normalizedInitial in headBranches) {
+            if (baseRepo.id != context.currentRepo.id || normalizedInitial != baseBranch) {
+                return normalizedInitial
+            }
+        }
+
+        if (baseRepo.id != context.currentRepo.id) {
+            return context.currentRepo.defaultBranch.takeIf { it in headBranches }
+                ?: headBranches.firstOrNull().orEmpty()
+        }
+
+        return ""
+    }
+
+    private fun triggerComparison() {
+        compareJob?.cancel()
+        val form = _formStateFlow.value ?: return
+
+        if (form.baseBranch.isBlank() || form.headBranch.isBlank()) {
+            _comparisonStateFlow.value = CreatePrComparisonState.Idle
+            return
+        }
+
+        if (form.baseRepo.id == form.headRepo.id && form.baseBranch == form.headBranch) {
+            _comparisonStateFlow.value = CreatePrComparisonState.SameBranch
+            return
+        }
+
+        compareJob =
+            viewModelScope.launch(dispatchers.main) {
+                _comparisonStateFlow.value = CreatePrComparisonState.Loading
+                runCatching {
+                    withContext(dispatchers.io) {
+                        dataSource.compareBranches(
+                            baseRepo = form.baseRepo,
+                            baseBranch = form.baseBranch,
+                            headRepo = form.headRepo,
+                            headBranch = form.headBranch,
+                        )
+                    }
+                }.onSuccess { comparison ->
+                    _comparisonStateFlow.value = CreatePrComparisonState.Loaded(comparison)
+                    applyGitHubWebPrefill(comparison)
+                }.onFailure { error ->
+                    _comparisonStateFlow.value = CreatePrComparisonState.Error(error.printifyMessage())
+                }
+            }
+    }
+
+    private fun applyGitHubWebPrefill(comparison: BranchComparisonUiModel) {
+        val current = _formStateFlow.value ?: return
+        if (!comparison.hasChangesToCompare || comparison.existingOpenPr != null) return
+
+        var updated = current
+        if (comparison.totalCommits == 1 && comparison.commits.isNotEmpty()) {
+            val commit = comparison.commits.first()
+            if (!hasUserEditedTitle && commit.headline.isNotBlank()) {
+                updated = updated.copy(title = commit.headline)
+            }
+            if (!hasUserEditedBody) {
+                val commitBody = commit.body.trim()
+                val nextBody =
+                    commitBody.ifEmpty {
+                        current.baseRepo.pullRequestTemplate.orEmpty()
+                    }
+                updated = updated.copy(body = nextBody)
+            }
+        } else if (!hasUserEditedBody) {
+            val template = current.baseRepo.pullRequestTemplate.orEmpty()
+            updated = updated.copy(body = template)
+        }
+
+        if (updated != current) {
+            _formStateFlow.value = updated
+        }
+    }
+}
