@@ -6,8 +6,7 @@ import com.hoppers.GetRepoPullRequestsQuery
 import com.hoppers.type.IssueState
 import com.hoppers.type.PullRequestState
 import com.jk.gogit.extensions.GitHubApiException
-import com.jk.gogit.extensions.formatDateRelativeToToday
-import com.jk.gogit.extensions.toDate
+import com.jk.gogit.extensions.formatRelativeTimestamp
 import javax.inject.Inject
 
 interface PullRequestListDataSource {
@@ -54,22 +53,8 @@ class PullRequestListExecutor
             }
 
             return repository.pullRequests.nodes
-                ?.mapNotNull { pr ->
-                    pr?.let {
-                        PullRequestListItemUiModel(
-                            number = it.number,
-                            title = it.title,
-                            body = it.body,
-                            state = it.state.toIssuePrState(),
-                            isPullRequest = true,
-                            createdAt = formatTimestamp(it.createdAt),
-                            authorLogin = it.author?.login.orEmpty(),
-                            mergedByLogin = it.mergedBy?.login,
-                            isDraft = it.isDraft,
-                            commentsCount = it.comments.totalCount,
-                        )
-                    }
-                }.orEmpty()
+                ?.mapNotNull { pr -> pr?.toPullRequestListItemUiModel() }
+                .orEmpty()
         }
 
         private suspend fun fetchIssues(
@@ -108,25 +93,32 @@ class PullRequestListExecutor
                 }.orEmpty()
         }
 
-        private fun PullRequestState.toIssuePrState(): IssuePrState =
-            when (this) {
-                PullRequestState.OPEN -> IssuePrState.OPEN
-                PullRequestState.MERGED -> IssuePrState.MERGED
-                else -> IssuePrState.CLOSED
-            }
-
         private fun IssueState.toIssuePrState(): IssuePrState =
             when (this) {
                 IssueState.OPEN -> IssuePrState.OPEN
                 else -> IssuePrState.CLOSED
             }
 
-        private fun formatTimestamp(raw: Any?): String {
-            val value = raw?.toString().orEmpty()
-            return runCatching {
-                value
-                    .toDate()
-                    .formatDateRelativeToToday()
-            }.getOrDefault(value)
-        }
+        private fun formatTimestamp(raw: Any?): String = raw.formatRelativeTimestamp()
+    }
+
+internal fun GetRepoPullRequestsQuery.Node.toPullRequestListItemUiModel(): PullRequestListItemUiModel =
+    PullRequestListItemUiModel(
+        number = number,
+        title = title,
+        body = body,
+        state = state.toIssuePrState(),
+        isPullRequest = true,
+        createdAt = createdAt.formatRelativeTimestamp(),
+        authorLogin = author?.login.orEmpty(),
+        mergedByLogin = mergedBy?.login,
+        isDraft = isDraft,
+        commentsCount = totalCommentsCount ?: comments.totalCount,
+    )
+
+private fun PullRequestState.toIssuePrState(): IssuePrState =
+    when (this) {
+        PullRequestState.OPEN -> IssuePrState.OPEN
+        PullRequestState.MERGED -> IssuePrState.MERGED
+        else -> IssuePrState.CLOSED
     }

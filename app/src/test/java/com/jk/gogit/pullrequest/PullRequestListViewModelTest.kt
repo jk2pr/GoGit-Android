@@ -1,5 +1,7 @@
 package com.jk.gogit.pullrequest
 
+import com.hoppers.GetRepoPullRequestsQuery
+import com.hoppers.type.PullRequestState
 import com.jk.gogit.DispatcherProvider
 import com.jk.gogit.UiState
 import kotlinx.coroutines.CoroutineDispatcher
@@ -241,6 +243,57 @@ class PullRequestListViewModelTest {
             val items = (viewModel.listStateFlow.value as UiState.Content<List<PullRequestListItemUiModel>>).data
             assertEquals(listOf(recoveredItem), items)
         }
+
+    @Test
+    fun `toPullRequestListItemUiModel prefers totalCommentsCount over issue comments totalCount`() {
+        val node =
+            GetRepoPullRequestsQuery.Node(
+                number = 41,
+                title = "Fix/repo detail nav bugs",
+                body = "PR description",
+                state = PullRequestState.MERGED,
+                createdAt = "2026-12-16T08:00:00Z",
+                updatedAt = "2026-12-16T08:55:18Z",
+                mergedAt = "2026-12-16T08:55:18Z",
+                closedAt = "2026-12-16T08:55:18Z",
+                isDraft = false,
+                author = GetRepoPullRequestsQuery.Author(login = "jk2pr"),
+                mergedBy = GetRepoPullRequestsQuery.MergedBy(login = "jk2pr"),
+                totalCommentsCount = 2,
+                comments = GetRepoPullRequestsQuery.Comments(totalCount = 1),
+            )
+
+        val item = node.toPullRequestListItemUiModel()
+
+        assertEquals(41, item.number)
+        assertEquals(2, item.commentsCount)
+        assertEquals(IssuePrState.MERGED, item.state)
+    }
+
+    @Test
+    fun `toPullRequestListItemUiModel falls back to comments totalCount when totalCommentsCount is null`() {
+        val node =
+            GetRepoPullRequestsQuery.Node(
+                number = 42,
+                title = "Fallback count PR",
+                body = "",
+                state = PullRequestState.OPEN,
+                createdAt = "2026-12-17T08:00:00Z",
+                updatedAt = "2026-12-17T08:00:00Z",
+                mergedAt = null,
+                closedAt = null,
+                isDraft = true,
+                author = GetRepoPullRequestsQuery.Author(login = "jk2pr"),
+                mergedBy = null,
+                totalCommentsCount = null,
+                comments = GetRepoPullRequestsQuery.Comments(totalCount = 1),
+            )
+
+        val item = node.toPullRequestListItemUiModel()
+
+        assertEquals(1, item.commentsCount)
+        assertTrue(item.isDraft)
+    }
 
     private class FakePullRequestListDataSource(
         private val responses: ArrayDeque<Result<List<PullRequestListItemUiModel>>>,

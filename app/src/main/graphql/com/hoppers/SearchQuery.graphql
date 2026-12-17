@@ -37,6 +37,7 @@ query SearchThings($queryString: String!, $type: SearchType!) {
                         login
                     }
                 }
+                totalCommentsCount
                 comments {
                     totalCount
                 }

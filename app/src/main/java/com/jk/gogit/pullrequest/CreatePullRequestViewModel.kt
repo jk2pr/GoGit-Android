@@ -116,6 +116,11 @@ class CreatePullRequestViewModel(
                 baseRepo = repoTarget,
                 baseBranch = nextBaseBranch,
                 body = nextBody,
+                selectedReviewerUserIds = emptySet(),
+                selectedReviewerTeamIds = emptySet(),
+                selectedAssigneeIds = emptySet(),
+                selectedLabelIds = emptySet(),
+                selectedMilestoneId = null,
             )
         triggerComparison()
     }
@@ -159,6 +164,66 @@ class CreatePullRequestViewModel(
         _formStateFlow.value = current.copy(maintainerCanModify = allowed)
     }
 
+    fun toggleReviewerUser(userId: String) {
+        val current = _formStateFlow.value ?: return
+        val next =
+            if (userId in current.selectedReviewerUserIds) {
+                current.selectedReviewerUserIds - userId
+            } else {
+                current.selectedReviewerUserIds + userId
+            }
+        _formStateFlow.value = current.copy(selectedReviewerUserIds = next)
+    }
+
+    fun toggleReviewerTeam(teamId: String) {
+        val current = _formStateFlow.value ?: return
+        val next =
+            if (teamId in current.selectedReviewerTeamIds) {
+                current.selectedReviewerTeamIds - teamId
+            } else {
+                current.selectedReviewerTeamIds + teamId
+            }
+        _formStateFlow.value = current.copy(selectedReviewerTeamIds = next)
+    }
+
+    fun toggleAssignee(userId: String) {
+        val current = _formStateFlow.value ?: return
+        val next =
+            if (userId in current.selectedAssigneeIds) {
+                current.selectedAssigneeIds - userId
+            } else {
+                current.selectedAssigneeIds + userId
+            }
+        _formStateFlow.value = current.copy(selectedAssigneeIds = next)
+    }
+
+    fun assignYourself() {
+        val current = _formStateFlow.value ?: return
+        val viewer =
+            ((_contextStateFlow.value as? UiState.Content<*>)?.data as? CreatePrContextUiModel)?.viewer
+                ?: return
+        val isAssignable = current.baseRepo.assignableUsers.any { it.id == viewer.id }
+        if (!isAssignable) return
+        _formStateFlow.value =
+            current.copy(selectedAssigneeIds = current.selectedAssigneeIds + viewer.id)
+    }
+
+    fun toggleLabel(labelId: String) {
+        val current = _formStateFlow.value ?: return
+        val next =
+            if (labelId in current.selectedLabelIds) {
+                current.selectedLabelIds - labelId
+            } else {
+                current.selectedLabelIds + labelId
+            }
+        _formStateFlow.value = current.copy(selectedLabelIds = next)
+    }
+
+    fun selectMilestone(milestoneId: String?) {
+        val current = _formStateFlow.value ?: return
+        _formStateFlow.value = current.copy(selectedMilestoneId = milestoneId)
+    }
+
     fun retryComparison() {
         triggerComparison()
     }
@@ -185,6 +250,7 @@ class CreatePullRequestViewModel(
                 form.headBranch
             }
         val headRepoId = if (form.isCrossRepo) form.headRepo.id else null
+        val canManage = form.baseRepo.canManageMetadata
 
         viewModelScope.launch(dispatchers.main) {
             _submitStateFlow.value = CreatePrSubmitState.Submitting
@@ -199,6 +265,11 @@ class CreatePullRequestViewModel(
                         body = form.body,
                         isDraft = form.submitMode == CreatePrSubmitMode.DRAFT,
                         maintainerCanModify = if (form.isCrossRepo) form.maintainerCanModify else true,
+                        reviewerUserIds = if (canManage) form.selectedReviewerUserIds.toList() else emptyList(),
+                        reviewerTeamIds = if (canManage) form.selectedReviewerTeamIds.toList() else emptyList(),
+                        assigneeIds = if (canManage) form.selectedAssigneeIds.toList() else emptyList(),
+                        labelIds = if (canManage) form.selectedLabelIds.toList() else emptyList(),
+                        milestoneId = if (canManage) form.selectedMilestoneId else null,
                     )
                 }
             }.onSuccess { result ->

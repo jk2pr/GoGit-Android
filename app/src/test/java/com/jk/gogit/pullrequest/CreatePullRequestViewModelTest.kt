@@ -30,6 +30,13 @@ class CreatePullRequestViewModelTest {
             override val default: CoroutineDispatcher = testDispatcher
         }
 
+    private val viewerUser = CreatePrUserOption(id = "user-viewer", login = "jk2pr", name = "Jitendra")
+    private val reviewerUser = CreatePrUserOption(id = "user-rev", login = "octocat", name = "Octocat")
+    private val teamOption = CreatePrTeamOption(id = "team-1", name = "Android", combinedSlug = "org/android")
+    private val labelBug = CreatePrLabelOption(id = "label-bug", name = "bug", colorHex = "d73a4a")
+    private val labelFeature = CreatePrLabelOption(id = "label-feat", name = "enhancement", colorHex = "a2eeef")
+    private val milestoneV1 = CreatePrMilestoneOption(id = "ms-1", number = 1, title = "v1.0")
+
     private val mainRepo =
         CreatePrRepoTarget(
             id = "repo-1",
@@ -39,6 +46,11 @@ class CreatePullRequestViewModelTest {
             defaultBranch = "master",
             branches = listOf("master", "feat/create-pr", "fix/bug"),
             pullRequestTemplate = "## Summary\n- ",
+            canManageMetadata = true,
+            assignableUsers = listOf(viewerUser, reviewerUser),
+            teams = listOf(teamOption),
+            labels = listOf(labelBug, labelFeature),
+            milestones = listOf(milestoneV1),
         )
 
     private val forkRepo =
@@ -49,6 +61,8 @@ class CreatePullRequestViewModelTest {
             nameWithOwner = "contributor/GoGit-Android",
             defaultBranch = "master",
             branches = listOf("master", "feat/fork-change"),
+            canManageMetadata = true,
+            assignableUsers = listOf(viewerUser),
         )
 
     @Before
@@ -299,6 +313,76 @@ class CreatePullRequestViewModelTest {
         }
 
     @Test
+    fun `selected reviewers, assignees, labels, and milestone are submitted and reset on base repo change`() =
+        runTest(testDispatcher) {
+            val comparison =
+                BranchComparisonUiModel(
+                    status = BranchComparisonStatus.AHEAD,
+                    aheadBy = 1,
+                    behindBy = 0,
+                    totalCommits = 1,
+                    commits = listOf(CompareCommitUiModel("abc", "Feature PR", "", "jk2pr", "", "Today")),
+                )
+            val fake =
+                FakeCreatePullRequestDataSource(
+                    contextResult =
+                        Result.success(
+                            CreatePrContextUiModel(
+                                currentRepo = forkRepo,
+                                parentRepo = mainRepo,
+                                isFork = true,
+                                viewer = viewerUser,
+                            ),
+                        ),
+                    compareResult = Result.success(comparison),
+                )
+
+            val viewModel =
+                CreatePullRequestViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "contributor",
+                    repo = "GoGit-Android",
+                    initialHeadBranch = "feat/fork-change",
+                )
+            advanceUntilIdle()
+
+            viewModel.toggleReviewerUser(reviewerUser.id)
+            viewModel.toggleReviewerTeam(teamOption.id)
+            viewModel.assignYourself()
+            viewModel.toggleLabel(labelBug.id)
+            viewModel.toggleLabel(labelFeature.id)
+            viewModel.selectMilestone(milestoneV1.id)
+
+            val updatedForm = viewModel.formStateFlow.value!!
+            assertEquals(setOf(reviewerUser.id), updatedForm.selectedReviewerUserIds)
+            assertEquals(setOf(teamOption.id), updatedForm.selectedReviewerTeamIds)
+            assertEquals(setOf(viewerUser.id), updatedForm.selectedAssigneeIds)
+            assertEquals(setOf(labelBug.id, labelFeature.id), updatedForm.selectedLabelIds)
+            assertEquals(milestoneV1.id, updatedForm.selectedMilestoneId)
+
+            viewModel.submitPullRequest()
+            advanceUntilIdle()
+
+            val submitted = fake.lastSubmittedRequest!!
+            assertEquals(listOf(reviewerUser.id), submitted.reviewerUserIds)
+            assertEquals(listOf(teamOption.id), submitted.reviewerTeamIds)
+            assertEquals(listOf(viewerUser.id), submitted.assigneeIds)
+            assertEquals(listOf(labelBug.id, labelFeature.id), submitted.labelIds)
+            assertEquals(milestoneV1.id, submitted.milestoneId)
+
+            viewModel.selectBaseRepository(forkRepo)
+            advanceUntilIdle()
+
+            val resetForm = viewModel.formStateFlow.value!!
+            assertTrue(resetForm.selectedReviewerUserIds.isEmpty())
+            assertTrue(resetForm.selectedReviewerTeamIds.isEmpty())
+            assertTrue(resetForm.selectedAssigneeIds.isEmpty())
+            assertTrue(resetForm.selectedLabelIds.isEmpty())
+            assertNull(resetForm.selectedMilestoneId)
+        }
+
+    @Test
     fun `existing open PR prevents submission`() =
         runTest(testDispatcher) {
             val comparison =
@@ -392,6 +476,11 @@ class CreatePullRequestViewModelTest {
         val body: String,
         val isDraft: Boolean,
         val maintainerCanModify: Boolean,
+        val reviewerUserIds: List<String>,
+        val reviewerTeamIds: List<String>,
+        val assigneeIds: List<String>,
+        val labelIds: List<String>,
+        val milestoneId: String?,
     )
 
     private class FakeCreatePullRequestDataSource(
@@ -443,6 +532,11 @@ class CreatePullRequestViewModelTest {
             body: String,
             isDraft: Boolean,
             maintainerCanModify: Boolean,
+            reviewerUserIds: List<String>,
+            reviewerTeamIds: List<String>,
+            assigneeIds: List<String>,
+            labelIds: List<String>,
+            milestoneId: String?,
         ): CreatedPullRequestResult {
             lastSubmittedRequest =
                 SubmittedPrRequest(
@@ -454,6 +548,11 @@ class CreatePullRequestViewModelTest {
                     body = body,
                     isDraft = isDraft,
                     maintainerCanModify = maintainerCanModify,
+                    reviewerUserIds = reviewerUserIds,
+                    reviewerTeamIds = reviewerTeamIds,
+                    assigneeIds = assigneeIds,
+                    labelIds = labelIds,
+                    milestoneId = milestoneId,
                 )
             return createResult.getOrThrow()
         }

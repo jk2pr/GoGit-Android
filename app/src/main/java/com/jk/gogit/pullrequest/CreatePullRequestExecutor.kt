@@ -5,10 +5,15 @@ import com.apollographql.apollo.api.Optional
 import com.hoppers.CompareBranchesQuery
 import com.hoppers.CreatePullRequestMutation
 import com.hoppers.GetCreatePrContextQuery
+import com.hoppers.RequestReviewsMutation
+import com.hoppers.UpdatePullRequestMetadataMutation
+import com.hoppers.fragment.CreatePrRepoFields
 import com.hoppers.type.ComparisonStatus
+import com.hoppers.type.RepositoryPermission
 import com.jk.gogit.extensions.GitHubApiException
-import com.jk.gogit.extensions.formatDateRelativeToToday
-import com.jk.gogit.extensions.toDate
+import com.jk.gogit.extensions.formatCalendarDate
+import com.jk.gogit.extensions.formatRelativeTimestamp
+import com.jk.gogit.extensions.printifyMessage
 import javax.inject.Inject
 
 interface CreatePullRequestDataSource {
@@ -33,6 +38,11 @@ interface CreatePullRequestDataSource {
         body: String,
         isDraft: Boolean,
         maintainerCanModify: Boolean,
+        reviewerUserIds: List<String> = emptyList(),
+        reviewerTeamIds: List<String> = emptyList(),
+        assigneeIds: List<String> = emptyList(),
+        labelIds: List<String> = emptyList(),
+        milestoneId: String? = null,
     ): CreatedPullRequestResult
 }
 
@@ -51,20 +61,31 @@ class CreatePullRequestExecutor
                     .execute()
             response.exception?.let { throw it }
 
+            val data = response.data
             val repository =
-                response.data?.repository
+                data?.repository
                     ?: throw GitHubApiException(
                         response.errors?.firstOrNull()?.message
                             ?: "Unable to load repository details for $owner/$repo",
                     )
 
-            val currentRepo = repository.toRepoTarget()
-            val parentRepo = repository.parent?.toRepoTarget()
+            val viewer =
+                data.viewer.let {
+                    CreatePrUserOption(
+                        id = it.id,
+                        login = it.login,
+                        name = it.name.orEmpty(),
+                        avatarUrl = it.avatarUrl.toString(),
+                    )
+                }
+            val currentRepo = repository.createPrRepoFields.toRepoTarget()
+            val parentRepo = repository.parent?.createPrRepoFields?.toRepoTarget()
 
             return CreatePrContextUiModel(
                 currentRepo = currentRepo,
                 parentRepo = parentRepo,
                 isFork = repository.isFork && parentRepo != null,
+                viewer = viewer,
             )
         }
 
@@ -174,6 +195,11 @@ class CreatePullRequestExecutor
             body: String,
             isDraft: Boolean,
             maintainerCanModify: Boolean,
+            reviewerUserIds: List<String>,
+            reviewerTeamIds: List<String>,
+            assigneeIds: List<String>,
+            labelIds: List<String>,
+            milestoneId: String?,
         ): CreatedPullRequestResult {
             val response =
                 client
@@ -198,15 +224,68 @@ class CreatePullRequestExecutor
                             ?: "Unable to create pull request",
                     )
 
+            val warnings = mutableListOf<String>()
+
+            if (reviewerUserIds.isNotEmpty() || reviewerTeamIds.isNotEmpty()) {
+                runCatching {
+                    val reviewResponse =
+                        client
+                            .mutation(
+                                RequestReviewsMutation(
+                                    pullRequestId = created.id,
+                                    userIds = Optional.presentIfNotNull(reviewerUserIds.takeIf { it.isNotEmpty() }),
+                                    teamIds = Optional.presentIfNotNull(reviewerTeamIds.takeIf { it.isNotEmpty() }),
+                                ),
+                            ).execute()
+                    reviewResponse.exception?.let { throw it }
+                    val errorMsg = reviewResponse.errors?.firstOrNull()?.message
+                    if (reviewResponse.data?.requestReviews?.pullRequest == null && !errorMsg.isNullOrBlank()) {
+                        throw GitHubApiException(errorMsg)
+                    }
+                }.onFailure { error ->
+                    warnings.add("reviewers (${error.printifyMessage()})")
+                }
+            }
+
+            if (assigneeIds.isNotEmpty() || labelIds.isNotEmpty() || !milestoneId.isNullOrBlank()) {
+                runCatching {
+                    val updateResponse =
+                        client
+                            .mutation(
+                                UpdatePullRequestMetadataMutation(
+                                    pullRequestId = created.id,
+                                    assigneeIds = Optional.presentIfNotNull(assigneeIds.takeIf { it.isNotEmpty() }),
+                                    labelIds = Optional.presentIfNotNull(labelIds.takeIf { it.isNotEmpty() }),
+                                    milestoneId = Optional.presentIfNotNull(milestoneId?.takeIf { it.isNotBlank() }),
+                                ),
+                            ).execute()
+                    updateResponse.exception?.let { throw it }
+                    val errorMsg = updateResponse.errors?.firstOrNull()?.message
+                    if (updateResponse.data?.updatePullRequest?.pullRequest == null && !errorMsg.isNullOrBlank()) {
+                        throw GitHubApiException(errorMsg)
+                    }
+                }.onFailure { error ->
+                    warnings.add("details (${error.printifyMessage()})")
+                }
+            }
+
+            val metadataWarning =
+                if (warnings.isEmpty()) {
+                    null
+                } else {
+                    "PR #${created.number} created, but failed to apply ${warnings.joinToString(" and ")}."
+                }
+
             return CreatedPullRequestResult(
                 id = created.id,
                 number = created.number,
                 title = created.title,
                 isDraft = created.isDraft,
+                metadataWarning = metadataWarning,
             )
         }
 
-        private fun GetCreatePrContextQuery.Repository.toRepoTarget(): CreatePrRepoTarget {
+        private fun CreatePrRepoFields.toRepoTarget(): CreatePrRepoTarget {
             val defaultBranch = defaultBranchRef?.name.orEmpty()
             val branchNames =
                 buildBranchList(
@@ -219,6 +298,71 @@ class CreatePullRequestExecutor
                     ?.body
                     ?.trim()
 
+            val canManageMetadata =
+                viewerPermission in
+                    setOf(
+                        RepositoryPermission.ADMIN,
+                        RepositoryPermission.MAINTAIN,
+                        RepositoryPermission.WRITE,
+                        RepositoryPermission.TRIAGE,
+                    )
+
+            val users =
+                assignableUsers.nodes
+                    ?.mapNotNull { node ->
+                        node?.let {
+                            CreatePrUserOption(
+                                id = it.id,
+                                login = it.login,
+                                name = it.name.orEmpty(),
+                                avatarUrl = it.avatarUrl.toString(),
+                            )
+                        }
+                    }.orEmpty()
+
+            val teamOptions =
+                owner.onOrganization
+                    ?.teams
+                    ?.nodes
+                    ?.mapNotNull { node ->
+                        node?.let {
+                            CreatePrTeamOption(
+                                id = it.id,
+                                name = it.name,
+                                combinedSlug = it.combinedSlug,
+                                avatarUrl = it.avatarUrl?.toString().orEmpty(),
+                            )
+                        }
+                    }.orEmpty()
+
+            val labelOptions =
+                labels
+                    ?.nodes
+                    ?.mapNotNull { node ->
+                        node?.let {
+                            CreatePrLabelOption(
+                                id = it.id,
+                                name = it.name,
+                                colorHex = it.color,
+                                description = it.description.orEmpty(),
+                            )
+                        }
+                    }.orEmpty()
+
+            val milestoneOptions =
+                milestones
+                    ?.nodes
+                    ?.mapNotNull { node ->
+                        node?.let {
+                            CreatePrMilestoneOption(
+                                id = it.id,
+                                number = it.number,
+                                title = it.title,
+                                dueOn = formatOptionalDate(it.dueOn),
+                            )
+                        }
+                    }.orEmpty()
+
             return CreatePrRepoTarget(
                 id = id,
                 owner = owner.login,
@@ -227,30 +371,11 @@ class CreatePullRequestExecutor
                 defaultBranch = defaultBranch,
                 branches = branchNames,
                 pullRequestTemplate = template,
-            )
-        }
-
-        private fun GetCreatePrContextQuery.Parent.toRepoTarget(): CreatePrRepoTarget {
-            val defaultBranch = defaultBranchRef?.name.orEmpty()
-            val branchNames =
-                buildBranchList(
-                    defaultBranch = defaultBranch,
-                    rawNames = refs?.nodes?.mapNotNull { it?.name }.orEmpty(),
-                )
-            val template =
-                pullRequestTemplates
-                    ?.firstOrNull { !it.body.isNullOrBlank() }
-                    ?.body
-                    ?.trim()
-
-            return CreatePrRepoTarget(
-                id = id,
-                owner = owner.login,
-                name = name,
-                nameWithOwner = nameWithOwner,
-                defaultBranch = defaultBranch,
-                branches = branchNames,
-                pullRequestTemplate = template,
+                canManageMetadata = canManageMetadata,
+                assignableUsers = users,
+                teams = teamOptions,
+                labels = labelOptions,
+                milestones = milestoneOptions,
             )
         }
 
@@ -276,12 +401,7 @@ class CreatePullRequestExecutor
                 else -> BranchComparisonStatus.UNKNOWN
             }
 
-        private fun formatTimestamp(raw: Any?): String {
-            val value = raw?.toString().orEmpty()
-            return runCatching {
-                value
-                    .toDate()
-                    .formatDateRelativeToToday()
-            }.getOrDefault(value)
-        }
+        private fun formatTimestamp(raw: Any?): String = raw.formatRelativeTimestamp()
+
+        private fun formatOptionalDate(raw: Any?): String = raw.formatCalendarDate()
     }

@@ -88,7 +88,7 @@ class SearchExecutor
                             .toString()
                             .toDate()
                             .formatDateRelativeToToday(),
-                    commentCount = pr.comments.totalCount,
+                    commentCount = pr.totalCommentsCount ?: pr.comments.totalCount,
                 )
             }
             return null

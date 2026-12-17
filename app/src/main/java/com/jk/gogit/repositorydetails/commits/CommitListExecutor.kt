@@ -2,7 +2,7 @@ package com.jk.gogit.repositorydetails.commits
 
 import com.apollographql.apollo.ApolloClient
 import com.hoppers.GetCommitsQuery
-import com.jk.gogit.extensions.formatDateRelativeToToday
+import com.jk.gogit.extensions.formatDateGroupHeader
 import com.jk.gogit.extensions.toDate
 import javax.inject.Inject
 
@@ -37,12 +37,9 @@ class CommitListExecutor
                     ?.history
                     ?.commits
                     .orEmpty()
-                    .groupBy {
-                        it
-                            ?.committedDate
-                            .toString()
-                            .toDate()
-                            .formatDateRelativeToToday()
+                    .groupBy { commit ->
+                        val raw = commit?.committedDate?.toString().orEmpty()
+                        runCatching { raw.toDate().formatDateGroupHeader() }.getOrDefault(raw)
                     }
             return r.map {
                 CommitData(

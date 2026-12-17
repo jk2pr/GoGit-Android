@@ -1,45 +1,71 @@
-query getCreatePrContext($owner: String!, $repo: String!) {
-    repository(owner: $owner, name: $repo) {
-        id
-        name
-        nameWithOwner
-        isFork
-        viewerPermission
-        owner {
-            login
-        }
-        defaultBranchRef {
-            name
-        }
-        refs(refPrefix: "refs/heads/", first: 100) {
-            nodes {
-                name
-            }
-        }
-        pullRequestTemplates {
-            filename
-            body
-        }
-        parent {
-            id
-            name
-            nameWithOwner
-            viewerPermission
-            owner {
-                login
-            }
-            defaultBranchRef {
-                name
-            }
-            refs(refPrefix: "refs/heads/", first: 100) {
+fragment CreatePrRepoFields on Repository {
+    id
+    name
+    nameWithOwner
+    viewerPermission
+    owner {
+        login
+        ... on Organization {
+            teams(first: 50, orderBy: { field: NAME, direction: ASC }) {
                 nodes {
+                    id
                     name
+                    combinedSlug
+                    avatarUrl
                 }
             }
-            pullRequestTemplates {
-                filename
-                body
-            }
+        }
+    }
+    defaultBranchRef {
+        name
+    }
+    refs(refPrefix: "refs/heads/", first: 100) {
+        nodes {
+            name
+        }
+    }
+    pullRequestTemplates {
+        filename
+        body
+    }
+    assignableUsers(first: 100) {
+        nodes {
+            id
+            login
+            name
+            avatarUrl
+        }
+    }
+    labels(first: 100, orderBy: { field: NAME, direction: ASC }) {
+        nodes {
+            id
+            name
+            color
+            description
+        }
+    }
+    milestones(first: 50, states: [OPEN], orderBy: { field: DUE_DATE, direction: ASC }) {
+        nodes {
+            id
+            number
+            title
+            dueOn
+        }
+    }
+}
+
+query getCreatePrContext($owner: String!, $repo: String!) {
+    viewer {
+        id
+        login
+        name
+        avatarUrl
+    }
+    repository(owner: $owner, name: $repo) {
+        isFork
+        ...CreatePrRepoFields
+        parent {
+            ...CreatePrRepoFields
         }
     }
 }

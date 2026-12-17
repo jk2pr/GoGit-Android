@@ -1,5 +1,33 @@
 package com.jk.gogit.pullrequest
 
+data class CreatePrUserOption(
+    val id: String,
+    val login: String,
+    val name: String = "",
+    val avatarUrl: String = "",
+)
+
+data class CreatePrTeamOption(
+    val id: String,
+    val name: String,
+    val combinedSlug: String,
+    val avatarUrl: String = "",
+)
+
+data class CreatePrLabelOption(
+    val id: String,
+    val name: String,
+    val colorHex: String,
+    val description: String = "",
+)
+
+data class CreatePrMilestoneOption(
+    val id: String,
+    val number: Int,
+    val title: String,
+    val dueOn: String = "",
+)
+
 data class CreatePrRepoTarget(
     val id: String,
     val owner: String,
@@ -8,12 +36,18 @@ data class CreatePrRepoTarget(
     val defaultBranch: String,
     val branches: List<String>,
     val pullRequestTemplate: String? = null,
+    val canManageMetadata: Boolean = false,
+    val assignableUsers: List<CreatePrUserOption> = emptyList(),
+    val teams: List<CreatePrTeamOption> = emptyList(),
+    val labels: List<CreatePrLabelOption> = emptyList(),
+    val milestones: List<CreatePrMilestoneOption> = emptyList(),
 )
 
 data class CreatePrContextUiModel(
     val currentRepo: CreatePrRepoTarget,
     val parentRepo: CreatePrRepoTarget? = null,
     val isFork: Boolean = false,
+    val viewer: CreatePrUserOption? = null,
 )
 
 enum class BranchComparisonStatus {
@@ -71,6 +105,7 @@ data class CreatedPullRequestResult(
     val number: Int,
     val title: String,
     val isDraft: Boolean,
+    val metadataWarning: String? = null,
 )
 
 sealed interface CreatePrComparisonState {
@@ -109,6 +144,11 @@ data class CreatePullRequestFormState(
     val body: String = "",
     val submitMode: CreatePrSubmitMode = CreatePrSubmitMode.READY,
     val maintainerCanModify: Boolean = true,
+    val selectedReviewerUserIds: Set<String> = emptySet(),
+    val selectedReviewerTeamIds: Set<String> = emptySet(),
+    val selectedAssigneeIds: Set<String> = emptySet(),
+    val selectedLabelIds: Set<String> = emptySet(),
+    val selectedMilestoneId: String? = null,
 ) {
     val isCrossRepo: Boolean
         get() = baseRepo.id != headRepo.id
