@@ -1,6 +1,7 @@
 package com.jk.gogit.login.screen
 
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -46,6 +47,7 @@ import com.jk.gogit.login.AuthRequestModel
 import com.jk.gogit.login.AuthViewModel
 import com.jk.gogit.login.AuthenticationState
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.ui.theme.GoGitTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -100,6 +102,40 @@ private fun Login(authViewModel: AuthViewModel) {
     val scope = rememberCoroutineScope()
     val provider = OAuthProvider.newBuilder("github.com")
     provider.scopes = AuthRequestModel().generate().scopes
+    val privacyPolicyUrl = "https://jk2pr.github.io"
+
+    LoginContent(
+        onSignInClick = {
+            activity.lifecycleScope.launch {
+                authViewModel.signInWithGithub(
+                    activity = activity,
+                    provider = provider,
+                )
+            }
+        },
+        onPrivacyPolicyClick = {
+            val uri = privacyPolicyUrl.toUri()
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+            if (activity.packageManager.resolveActivity(intent, 0) == null) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        GoGitSnackbarVisuals.Error(
+                            "No web browser found. Please install a browser to open this link.",
+                        ),
+                    )
+                }
+                return@LoginContent
+            }
+            activity.startActivity(intent)
+        },
+    )
+}
+
+@Composable
+private fun LoginContent(
+    onSignInClick: () -> Unit,
+    onPrivacyPolicyClick: () -> Unit,
+) {
     Column(
         verticalArrangement =
             Arrangement.spacedBy(
@@ -121,14 +157,7 @@ private fun Login(authViewModel: AuthViewModel) {
         )
 
         Button(
-            onClick = {
-                activity.lifecycleScope.launch {
-                    authViewModel.signInWithGithub(
-                        activity = activity,
-                        provider = provider,
-                    )
-                }
-            },
+            onClick = onSignInClick,
             modifier =
                 Modifier
                     .padding(vertical = 8.dp),
@@ -136,9 +165,16 @@ private fun Login(authViewModel: AuthViewModel) {
             Text(text = stringResource(id = R.string.sign_in))
         }
 
-        val privacyPolicyUrl = "https://jk2pr.github.io"
         val preLinkText = "Your login indicates acceptance of our "
         val linkText = "\nPrivacy Policy"
+        val linkStyles =
+            TextLinkStyles(
+                style =
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+            )
 
         val annotatedString =
             buildAnnotatedString {
@@ -149,40 +185,20 @@ private fun Login(authViewModel: AuthViewModel) {
                 append(linkText)
                 val endIndex = length
 
-                // Apply visual style to the link text
-                addStyle(
-                    style = SpanStyle(textDecoration = TextDecoration.Underline),
-                    start = startIndex,
-                    end = endIndex,
-                )
-
-                // Create and add the LinkAnnotation
                 val clickableAnnotation =
                     LinkAnnotation.Clickable(
-                        tag = "PrivacyPolicyURL", // Semantic tag for the link
-                        linkInteractionListener =
-                            LinkInteractionListener {
-                                val uri = privacyPolicyUrl.toUri()
-                                val intent = Intent(Intent.ACTION_VIEW, uri)
-                                if (activity.packageManager.resolveActivity(intent, 0) == null) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            GoGitSnackbarVisuals.Error(
-                                                "No web browser found. Please install a browser to open this link.",
-                                            ),
-                                        )
-                                    }
-                                    return@LinkInteractionListener
-                                }
-                                activity.startActivity(intent)
-                            },
+                        tag = "PrivacyPolicyURL",
+                        styles = linkStyles,
+                        linkInteractionListener = {
+                            onPrivacyPolicyClick()
+                        },
                     )
                 addLink(
-                    clickableAnnotation, // Corrected: pass annotation directly
+                    clickableAnnotation,
                     start = startIndex,
                     end = endIndex,
                 )
-                pop() // Pop the ParagraphStyle
+                pop()
             }
 
         Text(
@@ -192,7 +208,7 @@ private fun Login(authViewModel: AuthViewModel) {
             text = annotatedString,
             style =
                 LocalTextStyle.current.copy(
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                 ),
             maxLines = 2,
@@ -200,10 +216,18 @@ private fun Login(authViewModel: AuthViewModel) {
     }
 }
 
-@Preview
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun LoginScreenPreview() {
-    ComposeLocalWrapper {
-        LoginScreen()
+    GoGitTheme {
+        ComposeLocalWrapper {
+            Page(showNavigationIcon = false) {
+                LoginContent(
+                    onSignInClick = {},
+                    onPrivacyPolicyClick = {},
+                )
+            }
+        }
     }
 }
