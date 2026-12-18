@@ -27,6 +27,7 @@ import com.jk.gogit.repos.RepoListViewModel
 import com.jk.gogit.repos.services.RepoExecutor
 import com.jk.gogit.repositorydetails.RepoDetailExecutor
 import com.jk.gogit.repositorydetails.RepoDetailViewModel
+import com.jk.gogit.repositorydetails.commits.CommitListDataSource
 import com.jk.gogit.repositorydetails.commits.CommitListExecutor
 import com.jk.gogit.repositorydetails.commits.CommitListViewModel
 import com.jk.gogit.repositorydetails.tree.RepoTreeExecutor
@@ -52,7 +53,7 @@ val appModule =
         single<RepoDetailExecutor> { RepoDetailExecutor(get()) }
         single<OrgExecutor> { OrgExecutor(get()) }
         single<OrgDetailsExecutor> { OrgDetailsExecutor(get()) }
-        single<CommitListExecutor> { CommitListExecutor(get()) }
+        single<CommitListDataSource> { CommitListExecutor(get()) }
         single<IssuePrDetailDataSource> { IssuePrDetailExecutor(get()) }
         single<PrChangedFilesDataSource> { PrChangedFilesExecutor(get()) }
         single<PullRequestListDataSource> { PullRequestListExecutor(get()) }
@@ -103,11 +104,11 @@ val appModule =
         }
         viewModel { params ->
             CommitListViewModel(
-                commitListExecutor = get(),
+                dataSource = get(),
                 dispatchers = get(),
                 login = params.get(),
-                path = params.get(),
                 repo = params.get(),
+                initialBranch = params.get(),
             )
         }
         viewModel { params ->

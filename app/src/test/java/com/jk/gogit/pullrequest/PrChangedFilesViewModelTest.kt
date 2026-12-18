@@ -271,45 +271,30 @@ class PrChangedFilesViewModelTest {
     @Test
     fun `initial load with commitSha fetches commit files instead of PR files`() =
         runTest(testDispatcher) {
+            val commitFile = sampleFile(id = "c1", filename = "CommitChange.kt", additions = 12, deletions = 3)
             val fake =
                 FakePrChangedFilesDataSource(
-                    commitFiles =
-                        mapOf(
-                            "acb9b85" to
-                                PrChangedFilesPage(
-                                    files =
-                                        listOf(
-                                            sampleFile(
-                                                id = "c1",
-                                                filename = "CreatePullRequestScreen.kt",
-                                                additions = 50,
-                                                deletions = 4,
-                                            ),
-                                        ),
-                                    hasMore = false,
-                                ),
-                        ),
+                    commitFiles = mapOf("abc1234" to PrChangedFilesPage(files = listOf(commitFile), hasMore = false)),
                 )
 
             val viewModel =
                 PrChangedFilesViewModel(
                     dataSource = fake,
                     dispatchers = testDispatchers,
-                    owner = "jk2pr",
-                    repo = "GoGit-Android",
-                    number = 45,
-                    commitSha = "acb9b85",
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 0,
+                    commitSha = "abc1234",
                 )
             advanceUntilIdle()
 
             val state = viewModel.stateFlow.value
             assertTrue(state is UiState.Content<*>)
-            val content = (state as UiState.Content<PrChangedFilesUiModel>).data
-            assertEquals(1, content.files.size)
-            assertEquals("CreatePullRequestScreen.kt", content.files.first().filename)
-            assertEquals(50, content.totalAdditions)
-            assertEquals(4, content.totalDeletions)
-            assertFalse(content.hasMore)
+            val data = (state as UiState.Content<PrChangedFilesUiModel>).data
+            assertEquals(listOf(commitFile), data.files)
+            assertEquals(12, data.totalAdditions)
+            assertEquals(3, data.totalDeletions)
+            assertFalse(data.hasMore)
         }
 
     private fun sampleFile(

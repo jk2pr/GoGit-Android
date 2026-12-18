@@ -4,6 +4,7 @@ query getRepoDetails($owner_name: String!, $repoName: String!, $path: String!, $
             name
         }
         refs(refPrefix: "refs/heads/", first: 100) {
+            totalCount
             commits: nodes {
                 name
             }
