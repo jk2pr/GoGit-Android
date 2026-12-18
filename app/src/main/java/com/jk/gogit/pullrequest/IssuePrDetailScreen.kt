@@ -105,6 +105,7 @@ import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -693,7 +694,7 @@ private fun IssuePrHeaderCard(
                 Text(
                     text = "Merged by ${detail.mergedByLogin}${detail.mergedAt?.let { " $it" }.orEmpty()}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MAGENTA_500,
+                    color = MaterialTheme.primerColors.fgDone,
                 )
             }
 
@@ -1017,11 +1018,12 @@ private fun CheckStatusIcon(
             PrCheckStatus.PENDING -> Icons.Default.Schedule
             PrCheckStatus.NEUTRAL -> Icons.Default.RemoveCircleOutline
         }
+    val primerColors = MaterialTheme.primerColors
     val tint =
         when (status) {
-            PrCheckStatus.PASSED -> GREEN_500
-            PrCheckStatus.FAILED -> Color(0xFFB3261E)
-            PrCheckStatus.PENDING -> Color(0xFFB06000)
+            PrCheckStatus.PASSED -> primerColors.fgOpen
+            PrCheckStatus.FAILED -> primerColors.fgClosed
+            PrCheckStatus.PENDING -> primerColors.fgAttention
             PrCheckStatus.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     val description =
@@ -1100,13 +1102,14 @@ private fun MergePullRequestSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val primerColors = MaterialTheme.primerColors
                 Button(
                     onClick = { showConfirmDialog = true },
                     enabled = !isBusy,
                     colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = GREEN_500,
-                            contentColor = Color.White,
+                            containerColor = primerColors.bgOpenEmphasis,
+                            contentColor = primerColors.onOpenEmphasis,
                         ),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -1114,7 +1117,7 @@ private fun MergePullRequestSection(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White,
+                            color = primerColors.onOpenEmphasis,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -1180,6 +1183,7 @@ private fun MergePullRequestSection(
                         )
                     },
                     confirmButton = {
+                        val primerColors = MaterialTheme.primerColors
                         Button(
                             onClick = {
                                 showConfirmDialog = false
@@ -1187,8 +1191,8 @@ private fun MergePullRequestSection(
                             },
                             colors =
                                 ButtonDefaults.buttonColors(
-                                    containerColor = GREEN_500,
-                                    contentColor = Color.White,
+                                    containerColor = primerColors.bgOpenEmphasis,
+                                    contentColor = primerColors.onOpenEmphasis,
                                 ),
                         ) {
                             Text(text = "Confirm merge")
@@ -1210,11 +1214,18 @@ private fun StateBadge(
     state: IssuePrState,
     isPullRequest: Boolean,
 ) {
+    val primerColors = MaterialTheme.primerColors
+    val contentColor =
+        when (state) {
+            IssuePrState.OPEN -> primerColors.fgOpen
+            IssuePrState.MERGED -> primerColors.fgDone
+            IssuePrState.CLOSED -> if (isPullRequest) primerColors.fgClosed else primerColors.fgDone
+        }
     val containerColor =
         when (state) {
-            IssuePrState.OPEN -> GREEN_500
-            IssuePrState.MERGED -> MAGENTA_500
-            IssuePrState.CLOSED -> Color(0xFFB3261E)
+            IssuePrState.OPEN -> primerColors.bgOpenMuted
+            IssuePrState.MERGED -> primerColors.bgDoneMuted
+            IssuePrState.CLOSED -> if (isPullRequest) primerColors.bgClosedMuted else primerColors.bgDoneMuted
         }
     val iconRes =
         if (isPullRequest) {
@@ -1238,7 +1249,7 @@ private fun StateBadge(
         }
 
     Surface(
-        color = containerColor.copy(alpha = 0.15f),
+        color = containerColor,
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(
@@ -1249,13 +1260,13 @@ private fun StateBadge(
             Icon(
                 imageVector = ImageVector.vectorResource(iconRes),
                 contentDescription = label,
-                tint = containerColor,
+                tint = contentColor,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = containerColor,
+                color = contentColor,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -1343,12 +1354,12 @@ private fun PullRequestMetadataRow(
                     Text(
                         text = "+$additions",
                         style = MaterialTheme.typography.labelMedium,
-                        color = GREEN_500,
+                        color = MaterialTheme.primerColors.fgOpen,
                     )
                     Text(
                         text = "-$deletions",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFB3261E),
+                        color = MaterialTheme.primerColors.fgClosed,
                     )
                     Text(
                         text = "$changedFiles ${if (changedFiles == 1) "file" else "files"}",
@@ -1471,13 +1482,15 @@ private fun CommentCard(
 }
 
 @Composable
-private fun commentBadgeColor(badge: String): Color =
-    when {
-        badge.contains("Approved", ignoreCase = true) -> GREEN_500
-        badge.contains("Changes requested", ignoreCase = true) -> Color(0xFFB3261E)
+private fun commentBadgeColor(badge: String): Color {
+    val primerColors = MaterialTheme.primerColors
+    return when {
+        badge.contains("Approved", ignoreCase = true) -> primerColors.fgOpen
+        badge.contains("Changes requested", ignoreCase = true) -> primerColors.fgClosed
         badge.contains("Outdated", ignoreCase = true) -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.primary
     }
+}
 
 @Composable
 private fun AuthorChip(
@@ -1737,15 +1750,16 @@ private fun PullRequestReviewsSection(
             else -> "No reviews yet"
         }
 
+    val primerColors = MaterialTheme.primerColors
     val statusColor =
         when (detail.reviewDecision) {
-            PrReviewDecision.APPROVED -> GREEN_500
-            PrReviewDecision.CHANGES_REQUESTED -> Color(0xFFB3261E)
-            PrReviewDecision.REVIEW_REQUIRED -> Color(0xFFB06000)
+            PrReviewDecision.APPROVED -> primerColors.fgOpen
+            PrReviewDecision.CHANGES_REQUESTED -> primerColors.fgClosed
+            PrReviewDecision.REVIEW_REQUIRED -> primerColors.fgAttention
             null ->
                 when {
-                    detail.reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> Color(0xFFB3261E)
-                    detail.reviews.any { it.state == PrReviewState.APPROVED } -> GREEN_500
+                    detail.reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> primerColors.fgClosed
+                    detail.reviews.any { it.state == PrReviewState.APPROVED } -> primerColors.fgOpen
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
         }
@@ -1912,15 +1926,16 @@ private fun ReviewDecisionIcon(
                     else -> Icons.Default.RateReview
                 }
         }
+    val primerColors = MaterialTheme.primerColors
     val tint =
         when (decision) {
-            PrReviewDecision.APPROVED -> GREEN_500
-            PrReviewDecision.CHANGES_REQUESTED -> Color(0xFFB3261E)
-            PrReviewDecision.REVIEW_REQUIRED -> Color(0xFFB06000)
+            PrReviewDecision.APPROVED -> primerColors.fgOpen
+            PrReviewDecision.CHANGES_REQUESTED -> primerColors.fgClosed
+            PrReviewDecision.REVIEW_REQUIRED -> primerColors.fgAttention
             null ->
                 when {
-                    reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> Color(0xFFB3261E)
-                    reviews.any { it.state == PrReviewState.APPROVED } -> GREEN_500
+                    reviews.any { it.state == PrReviewState.CHANGES_REQUESTED } -> primerColors.fgClosed
+                    reviews.any { it.state == PrReviewState.APPROVED } -> primerColors.fgOpen
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
         }
@@ -2006,10 +2021,11 @@ private fun PullRequestReviewRow(
     onAuthorClick: (String) -> Unit,
     onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit,
 ) {
+    val primerColors = MaterialTheme.primerColors
     val stateColor =
         when (review.state) {
-            PrReviewState.APPROVED -> GREEN_500
-            PrReviewState.CHANGES_REQUESTED -> Color(0xFFB3261E)
+            PrReviewState.APPROVED -> primerColors.fgOpen
+            PrReviewState.CHANGES_REQUESTED -> primerColors.fgClosed
             PrReviewState.COMMENTED -> MaterialTheme.colorScheme.primary
             PrReviewState.DISMISSED,
             PrReviewState.PENDING,
@@ -2205,14 +2221,15 @@ private fun LinkedIssuePrRow(
             }
         }
 
+    val primerColors = MaterialTheme.primerColors
     val iconTint =
         when {
             item.isPullRequest && item.isDraft -> MaterialTheme.colorScheme.onSurfaceVariant
-            item.isPullRequest && item.state == IssuePrState.OPEN -> GREEN_500
-            item.isPullRequest && item.state == IssuePrState.MERGED -> MAGENTA_500
-            item.isPullRequest -> Color(0xFFB3261E)
-            item.state == IssuePrState.OPEN -> GREEN_500
-            else -> MAGENTA_500
+            item.isPullRequest && item.state == IssuePrState.OPEN -> primerColors.fgOpen
+            item.isPullRequest && item.state == IssuePrState.MERGED -> primerColors.fgDone
+            item.isPullRequest -> primerColors.fgClosed
+            item.state == IssuePrState.OPEN -> primerColors.fgOpen
+            else -> primerColors.fgDone
         }
 
     val relationLabel =
@@ -2225,10 +2242,10 @@ private fun LinkedIssuePrRow(
 
     val relationColor =
         when (item.relationship) {
-            LinkedItemRelationship.CLOSED_BY -> MAGENTA_500
+            LinkedItemRelationship.CLOSED_BY -> primerColors.fgDone
             LinkedItemRelationship.CLOSES,
             LinkedItemRelationship.CONNECTED,
-            -> GREEN_500
+            -> primerColors.fgOpen
             LinkedItemRelationship.MENTIONED -> MaterialTheme.colorScheme.onSurfaceVariant
         }
 
@@ -2436,7 +2453,7 @@ private fun CreateLinkedBranchDialog(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
@@ -2546,7 +2563,7 @@ private fun SubmitPullRequestReviewDialog(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
@@ -2966,8 +2983,9 @@ private fun PrCommitRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (commit.isVerified) {
+                    val primerColors = MaterialTheme.primerColors
                     Surface(
-                        color = GREEN_500.copy(alpha = 0.14f),
+                        color = primerColors.bgOpenMuted,
                         shape = RoundedCornerShape(6.dp),
                     ) {
                         Row(
@@ -2978,13 +2996,13 @@ private fun PrCommitRow(
                             Icon(
                                 imageVector = Icons.Default.Verified,
                                 contentDescription = "Verified",
-                                tint = GREEN_500,
+                                tint = primerColors.fgOpen,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = "Verified",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GREEN_500,
+                                color = primerColors.fgOpen,
                             )
                         }
                     }
@@ -3031,12 +3049,12 @@ private fun PrCommitRow(
                     Text(
                         text = "+${commit.additions}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = GREEN_500,
+                        color = MaterialTheme.primerColors.fgOpen,
                     )
                     Text(
                         text = "-${commit.deletions}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFB3261E),
+                        color = MaterialTheme.primerColors.fgClosed,
                     )
                 }
                 commit.changedFiles?.let { filesCount ->

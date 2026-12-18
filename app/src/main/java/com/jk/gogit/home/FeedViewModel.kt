@@ -39,7 +39,8 @@ class FeedViewModel(
                     flow {
                         emit(UiState.Loading)
                         Log.d("FeedViewModel", "result:Loading")
-                        val result = feedExecutor.execute(page = 1, perPage = 100)
+                        val user = login.ifBlank { "jk2pr" }
+                        val result = feedExecutor.execute(user = user, page = 1, perPage = 100)
                         Log.d("FeedViewModel", "result: $result")
                         emit(UiState.Content(result))
                     }.catch {

@@ -4,6 +4,12 @@ import com.hoppers.networkmodule.network.apolloClient
 import com.hoppers.networkmodule.network.ktorHttpClient
 import com.jk.gogit.home.FeedExecutor
 import com.jk.gogit.home.FeedViewModel
+import com.jk.gogit.home.HomeDashboardDataSource
+import com.jk.gogit.home.HomeDashboardExecutor
+import com.jk.gogit.home.HomeDashboardViewModel
+import com.jk.gogit.home.MyWorkListDataSource
+import com.jk.gogit.home.MyWorkListExecutor
+import com.jk.gogit.home.MyWorkListViewModel
 import com.jk.gogit.login.AuthViewModel
 import com.jk.gogit.organisation.OrgExecutor
 import com.jk.gogit.organisation.OrgListViewModel
@@ -30,6 +36,9 @@ import com.jk.gogit.repositorydetails.RepoDetailViewModel
 import com.jk.gogit.repositorydetails.commits.CommitListDataSource
 import com.jk.gogit.repositorydetails.commits.CommitListExecutor
 import com.jk.gogit.repositorydetails.commits.CommitListViewModel
+import com.jk.gogit.repositorydetails.tree.FileContentDataSource
+import com.jk.gogit.repositorydetails.tree.FileContentExecutor
+import com.jk.gogit.repositorydetails.tree.FileContentViewModel
 import com.jk.gogit.repositorydetails.tree.RepoTreeExecutor
 import com.jk.gogit.repositorydetails.tree.RepoTreeViewModel
 import com.jk.gogit.search.SearchExecutor
@@ -46,8 +55,11 @@ val appModule =
         single<DispatcherProvider> { DefaultDispatchers() }
         single<UserProfileExecutor> { UserProfileExecutor(get()) }
         single<FeedExecutor> { FeedExecutor(get()) }
+        single<HomeDashboardDataSource> { HomeDashboardExecutor(get()) }
+        single<MyWorkListDataSource> { MyWorkListExecutor(get()) }
         single<RepoExecutor> { RepoExecutor(get()) }
         single<RepoTreeExecutor> { RepoTreeExecutor(get()) }
+        single<FileContentDataSource> { FileContentExecutor(get()) }
         single<SearchExecutor> { SearchExecutor(get()) }
         single<UserListExecutor> { UserListExecutor(get()) }
         single<RepoDetailExecutor> { RepoDetailExecutor(get()) }
@@ -60,6 +72,15 @@ val appModule =
         single<CreatePullRequestDataSource> { CreatePullRequestExecutor(get()) }
         viewModel { _ -> AuthViewModel() }
         viewModel { params -> FeedViewModel(feedExecutor = get(), dispatchers = get(), login = params.get()) }
+        viewModel { _ -> HomeDashboardViewModel(dataSource = get(), dispatchers = get()) }
+        viewModel { params ->
+            MyWorkListViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                isPullRequest = params.get(),
+                initialFilterName = params.get(),
+            )
+        }
         viewModel { params -> UserProfileViewModel(userProfileExecutor = get(), dispatchers = get(), login = params.get()) }
         viewModel { params ->
             RepoListViewModel(
@@ -100,6 +121,17 @@ val appModule =
                 login = params.get(),
                 repo = params.get(),
                 basePath = params.get(),
+            )
+        }
+        viewModel { params ->
+            FileContentViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                owner = params.getOrNull(),
+                repo = params.getOrNull(),
+                refPath = params.get(),
+                fileName = params.get(),
+                contentKey = params.get(),
             )
         }
         viewModel { params ->

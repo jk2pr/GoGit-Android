@@ -52,4 +52,20 @@ class FileContentCacheTest {
 
         assertNull(FileContentCache.get(key))
     }
+
+    @Test
+    fun `putEntry and getEntry preserve blob metadata`() {
+        val entry =
+            CachedFileContent(
+                text = "class Foo",
+                isBinary = false,
+                isTruncated = true,
+                byteSize = 1024,
+                entryType = "blob",
+            )
+        val key = FileContentCache.putEntry(entry)
+
+        assertEquals(entry, FileContentCache.getEntry(key))
+        assertEquals("class Foo", FileContentCache.get(key))
+    }
 }

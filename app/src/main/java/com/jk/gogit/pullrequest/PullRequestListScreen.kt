@@ -55,15 +55,12 @@ import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
-import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
-
-val GREEN_500 = "#1B5E20".toColor()
-val MAGENTA_500 = "#8250F4".toColor()
 
 @Composable
 fun PullRequestListScreen(
@@ -324,17 +321,18 @@ private fun PullRequestListRow(
                 }
             },
         )
+    val primerColors = MaterialTheme.primerColors
     val tint =
         if (item.isPullRequest) {
             when (item.state) {
-                IssuePrState.OPEN -> GREEN_500
-                IssuePrState.MERGED -> MAGENTA_500
-                IssuePrState.CLOSED -> Color.Red
+                IssuePrState.OPEN -> primerColors.fgOpen
+                IssuePrState.MERGED -> primerColors.fgDone
+                IssuePrState.CLOSED -> primerColors.fgClosed
             }
         } else if (item.state == IssuePrState.OPEN) {
-            GREEN_500
+            primerColors.fgOpen
         } else {
-            MAGENTA_500
+            primerColors.fgDone
         }
 
     val author = item.authorLogin.ifBlank { "unknown" }

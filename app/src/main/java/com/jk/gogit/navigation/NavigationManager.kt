@@ -10,7 +10,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.components.localproviders.LocalNavController
+import com.jk.gogit.home.ActivityFeedScreen
 import com.jk.gogit.home.HomeScreen
+import com.jk.gogit.home.MyWorkListScreen
 import com.jk.gogit.login.screen.LoginScreen
 import com.jk.gogit.organisation.OrgListScreen
 import com.jk.gogit.orgdetails.OrgDetailsScreen
@@ -44,8 +46,25 @@ fun Start() {
         composable<AppRoute.Login> {
             LoginScreen()
         }
-        composable<AppRoute.Home> {
-            HomeScreen()
+        composable<AppRoute.Home> { backStackEntry ->
+            HomeScreen(currentBackStackEntry = backStackEntry)
+        }
+        composable<AppRoute.MyWorkList> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.MyWorkList>()
+            MyWorkListScreen(
+                isPullRequest = route.isPullRequest,
+                initialFilter = route.initialFilter,
+                currentBackStackEntry = backStackEntry,
+                onNeedsParentRefresh = {
+                    navController
+                        .parentBackStackEntry(backStackEntry)
+                        ?.savedStateHandle
+                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                },
+            )
+        }
+        composable<AppRoute.ActivityFeed> {
+            ActivityFeedScreen()
         }
         composable<AppRoute.Search> {
             SearchScreen()

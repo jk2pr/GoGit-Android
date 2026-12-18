@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hoppers.fragment.Repos
@@ -32,6 +32,7 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.RepositoryItem
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -154,14 +155,15 @@ fun ForksItem(repo: Repos) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconWithText(
-                repo.stargazerCount.toString(),
-                R.drawable.baseline_star_24,
-                tint =
-                    Color(
-                        android.graphics.Color.parseColor("#FFA500"),
-                    ),
+                text = repo.stargazerCount.toString(),
+                res = R.drawable.baseline_star_24,
+                tint = MaterialTheme.primerColors.star,
             )
-            IconWithText(repo.forkCount.toString(), R.drawable.baseline_fork_left_24)
+            IconWithText(
+                text = repo.forkCount.toString(),
+                res = R.drawable.baseline_fork_left_24,
+                tint = LocalContentColor.current,
+            )
         }
         Text(
             text = "Updated on " + repo.updatedAt.toString(),

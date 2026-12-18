@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +43,9 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.navigation.CachedFileContent
 import com.jk.gogit.navigation.FileContentCache
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -123,8 +124,17 @@ fun RepoTreeScreen(
             }
         } else {
             val activePath = filePath.lastOrNull()?.path ?: currentPath
-            val blobText = tree.`object`?.onBlob?.text
-            val contentKey = FileContentCache.put(blobText.orEmpty())
+            val blob = tree.`object`?.onBlob
+            val contentKey =
+                FileContentCache.putEntry(
+                    CachedFileContent(
+                        text = blob?.text,
+                        isBinary = blob?.isBinary,
+                        isTruncated = blob?.isTruncated == true,
+                        byteSize = blob?.byteSize,
+                        entryType = tree.type,
+                    ),
+                )
             localNavyController.navigate(
                 AppRoute.FileContent(
                     fileName = tree.name,
@@ -276,7 +286,12 @@ private fun Form(
                                                 R.drawable.ic_file_black_24dp
                                             },
                                         ),
-                                    tint = Color(android.graphics.Color.parseColor("#FFC36E")),
+                                    tint =
+                                        if (tree.type == "tree") {
+                                            MaterialTheme.primerColors.folder
+                                        } else {
+                                            MaterialTheme.primerColors.fgMuted
+                                        },
                                     contentDescription = "Icon",
                                     modifier = Modifier.size(24.dp),
                                 )

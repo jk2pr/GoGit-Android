@@ -52,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -77,11 +76,11 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
-import com.jk.gogit.pullrequest.GREEN_500
 import com.jk.gogit.pullrequest.PrCheckStatus
 import com.jk.gogit.repositorydetails.BranchPickerBottomSheet
 import com.jk.gogit.repositorydetails.BranchSelectorPill
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -489,10 +488,11 @@ private fun RepoCommitRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (commit.isVerified) {
+                    val primerColors = MaterialTheme.primerColors
                     Surface(
                         shape = RoundedCornerShape(4.dp),
-                        border = BorderStroke(1.dp, GREEN_500.copy(alpha = 0.5f)),
-                        color = GREEN_500.copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, primerColors.fgOpen.copy(alpha = 0.5f)),
+                        color = primerColors.bgOpenMuted,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -502,13 +502,13 @@ private fun RepoCommitRow(
                             Icon(
                                 imageVector = Icons.Outlined.Verified,
                                 contentDescription = "Verified",
-                                tint = GREEN_500,
+                                tint = primerColors.fgOpen,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = "Verified",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GREEN_500,
+                                color = primerColors.fgOpen,
                             )
                         }
                     }
@@ -555,12 +555,12 @@ private fun RepoCommitRow(
                     Text(
                         text = "+${commit.additions}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = GREEN_500,
+                        color = MaterialTheme.primerColors.fgOpen,
                     )
                     Text(
                         text = "-${commit.deletions}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.primerColors.fgClosed,
                     )
                 }
                 commit.changedFiles?.let { count ->
@@ -587,11 +587,12 @@ private fun CommitCheckStatusIcon(
             PrCheckStatus.PENDING -> Icons.Default.Schedule
             PrCheckStatus.NEUTRAL -> Icons.Default.RemoveCircleOutline
         }
+    val primerColors = MaterialTheme.primerColors
     val tint =
         when (status) {
-            PrCheckStatus.PASSED -> GREEN_500
-            PrCheckStatus.FAILED -> Color(0xFFB3261E)
-            PrCheckStatus.PENDING -> Color(0xFFB06000)
+            PrCheckStatus.PASSED -> primerColors.fgOpen
+            PrCheckStatus.FAILED -> primerColors.fgClosed
+            PrCheckStatus.PENDING -> primerColors.fgAttention
             PrCheckStatus.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     val label =

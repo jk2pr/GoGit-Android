@@ -43,7 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -51,7 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.toColorInt
 import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
@@ -67,6 +65,7 @@ import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.overview.InfoRow
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -236,7 +235,7 @@ fun RepoDetail(
             iconId = R.drawable.baseline_star_24,
             label = "Stars",
             count = repo.stargazerCount,
-            tint = Color("#FFA500".toColorInt()),
+            tint = MaterialTheme.primerColors.star,
         ) {
             if (repo.stargazerCount > 0) {
                 localNavController.navigate(
@@ -581,7 +580,7 @@ fun RepoDetailHeader(repo: GetRepoDetailsQuery.Repository) {
             Icon(
                 painter = painterResource(id = R.drawable.baseline_star_24),
                 contentDescription = null,
-                tint = Color("#FFA500".toColorInt()),
+                tint = MaterialTheme.primerColors.star,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))

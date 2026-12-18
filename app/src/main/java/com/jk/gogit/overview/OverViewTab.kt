@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +52,7 @@ import com.jk.gogit.overview.model.OverViewTabData
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedGist
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PinnedRepository
 import com.jk.gogit.overview.model.OverViewTabData.OverViewScreenData.OverViewItem.PopularRepository
+import com.jk.gogit.ui.theme.primerColors
 
 @Composable
 fun OverViewTab(
@@ -312,7 +314,7 @@ private fun InfoCard(user: GetUserQuery.User) {
             iconId = R.drawable.organization_65,
             label = "Organizations",
             count = user.organizations.totalCount,
-            tint = Color.Red,
+            tint = MaterialTheme.primerColors.fgAccent,
         ) {
             localNavController.navigate(AppRoute.OrgList(login = user.login))
         }
@@ -320,7 +322,7 @@ private fun InfoCard(user: GetUserQuery.User) {
             iconId = R.drawable.baseline_star_24,
             label = "Starred",
             count = user.starredRepositories.totalCount,
-            tint = Color(android.graphics.Color.parseColor("#FFA500")),
+            tint = MaterialTheme.primerColors.star,
         ) {
             localNavController.navigate(
                 AppRoute.RepoList(
@@ -337,9 +339,10 @@ fun InfoRow(
     iconId: Int,
     label: String,
     count: Int? = null,
-    tint: Color = LocalContentColor.current,
+    tint: Color = Color.Unspecified,
     onClick: (() -> Unit) = {},
 ) {
+    val resolvedTint = tint.takeOrElse { LocalContentColor.current }
     Row(
         modifier =
             Modifier
@@ -358,7 +361,7 @@ fun InfoRow(
             Icon(
                 ImageVector.vectorResource(id = iconId),
                 contentDescription = "",
-                tint = tint,
+                tint = resolvedTint,
                 modifier = Modifier.size(16.dp),
             )
             Text(text = label, style = MaterialTheme.typography.labelLarge)

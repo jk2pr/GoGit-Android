@@ -1,0 +1,17 @@
+query getMyWorkItems($queryString: String!, $after: String) {
+    search(query: $queryString, type: ISSUE, first: 30, after: $after) {
+        issueCount
+        pageInfo {
+            hasNextPage
+            endCursor
+        }
+        nodes {
+            ... on PullRequest {
+                ...HomePrItem
+            }
+            ... on Issue {
+                ...HomeIssueItem
+            }
+        }
+    }
+}

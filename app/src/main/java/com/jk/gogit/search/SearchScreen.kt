@@ -47,8 +47,7 @@ import com.jk.gogit.components.SearchComponent
 import com.jk.gogit.components.UserItem
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
-import com.jk.gogit.pullrequest.GREEN_500
-import com.jk.gogit.pullrequest.MAGENTA_500
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -175,11 +174,12 @@ private fun SearchIssueRow(
         } else {
             if (item.isOpen) R.drawable.issue_opened_16 else R.drawable.issue_closed_svgrepo_com
         }
+    val primerColors = MaterialTheme.primerColors
     val tint: Color =
         if (item.isPullRequest) {
-            if (item.isOpen) GREEN_500 else MAGENTA_500
+            if (item.isOpen) primerColors.fgOpen else primerColors.fgDone
         } else {
-            if (item.isOpen) MAGENTA_500 else GREEN_500
+            if (item.isOpen) primerColors.fgOpen else primerColors.fgDone
         }
 
     Row(
