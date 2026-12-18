@@ -32,6 +32,8 @@ import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.isMarkdownFileName
+import com.jk.gogit.components.localproviders.LocalNavController
+import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.FileContentCache
 
 @Composable
@@ -42,6 +44,7 @@ fun FileContentScreen(
     refPath: String = "",
     contentKey: String = "",
 ) {
+    val navController = LocalNavController.current
     val fileContent = remember(contentKey) { FileContentCache.get(contentKey).orEmpty() }
     val branch = remember(refPath) { refPath.substringBefore(":", "") }
     val directoryPath = remember(refPath) { refPath.substringAfter(":", "") }
@@ -110,6 +113,16 @@ fun FileContentScreen(
                         repo = repo,
                         branch = branch,
                         directoryPath = directoryPath,
+                        onIssuePrLinkClick = { target ->
+                            navController.navigate(
+                                AppRoute.IssuePrDetail(
+                                    owner = target.owner,
+                                    repoName = target.repo,
+                                    number = target.number,
+                                    isPullRequest = target.isPullRequestHint == true,
+                                ),
+                            )
+                        },
                     )
                 }
             }

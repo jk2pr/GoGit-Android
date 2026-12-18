@@ -6,6 +6,7 @@ import com.hoppers.AddCommentMutation
 import com.hoppers.AddPullRequestReviewMutation
 import com.hoppers.CloseIssueMutation
 import com.hoppers.ClosePullRequestMutation
+import com.hoppers.CreateLinkedBranchMutation
 import com.hoppers.GetIssueDetailQuery
 import com.hoppers.GetPullRequestCommitsQuery
 import com.hoppers.GetPullRequestDetailQuery
@@ -60,6 +61,13 @@ interface IssuePrDetailDataSource {
         body: String,
     ): PrReviewItem
 
+    suspend fun createLinkedBranch(
+        issueId: String,
+        repositoryId: String,
+        oid: String,
+        branchName: String,
+    ): LinkedBranchItem
+
     suspend fun fetchPullRequestCommits(
         owner: String,
         repo: String,
@@ -95,11 +103,40 @@ class IssuePrDetailExecutor
                 client
                     .query(GetIssueDetailQuery(owner = owner, repoName = repo, number = number))
                     .execute()
+
+            val repository = response.data?.repository
+            val issue = repository?.issue
+            if (issue == null) {
+                val resolvedPullRequest =
+                    runCatching {
+                        fetchPullRequestDetail(owner = owner, repo = repo, number = number)
+                    }.getOrNull()
+                if (resolvedPullRequest != null) {
+                    return resolvedPullRequest
+                }
+                response.exception?.let { throw it }
+                val graphQlError = response.errors?.firstOrNull()?.message
+                throw GitHubApiException(
+                    graphQlError ?: "Issue #$number not found in $owner/$repo",
+                )
+            }
+
             response.exception?.let { throw it }
 
-            val issue =
-                response.data?.repository?.issue
-                    ?: throw IllegalStateException("Issue #$number not found in $owner/$repo")
+            val canWrite =
+                repository.viewerPermission in
+                    setOf(
+                        RepositoryPermission.ADMIN,
+                        RepositoryPermission.MAINTAIN,
+                        RepositoryPermission.WRITE,
+                    )
+            val defaultBranchName = repository.defaultBranchRef?.name.orEmpty()
+            val defaultBranchHeadOid =
+                repository.defaultBranchRef
+                    ?.target
+                    ?.oid
+                    ?.toString()
+                    .orEmpty()
 
             return IssuePrDetailUiModel(
                 id = issue.id,
@@ -144,6 +181,15 @@ class IssuePrDetailExecutor
                         }.orEmpty(),
                 viewerCanClose = issue.viewerCanClose,
                 viewerCanReopen = issue.viewerCanReopen,
+                linkedItems = issue.toLinkedItems(currentOwner = owner, currentRepo = repo),
+                linkedBranches = issue.toLinkedBranches(),
+                repositoryId = repository.id,
+                defaultBranchName = defaultBranchName,
+                defaultBranchHeadOid = defaultBranchHeadOid,
+                viewerCanCreateBranch =
+                    canWrite &&
+                        repository.id.isNotBlank() &&
+                        defaultBranchHeadOid.isNotBlank(),
             )
         }
 
@@ -255,6 +301,7 @@ class IssuePrDetailExecutor
                             }
                         }.orEmpty(),
                 reviews = pr.toLatestReviews(),
+                linkedItems = pr.toLinkedItems(currentOwner = owner, currentRepo = repo),
             )
         }
 
@@ -466,6 +513,44 @@ class IssuePrDetailExecutor
                 state = review.state.toPrReviewState(),
                 body = review.body,
                 submittedAt = formatTimestamp(review.submittedAt ?: review.createdAt),
+            )
+        }
+
+        override suspend fun createLinkedBranch(
+            issueId: String,
+            repositoryId: String,
+            oid: String,
+            branchName: String,
+        ): LinkedBranchItem {
+            val trimmedName = branchName.trim()
+            val response =
+                client
+                    .mutation(
+                        CreateLinkedBranchMutation(
+                            issueId = issueId,
+                            oid = oid,
+                            name = Optional.presentIfNotNull(trimmedName.takeIf { it.isNotEmpty() }),
+                            repositoryId = Optional.presentIfNotNull(repositoryId.takeIf { it.isNotBlank() }),
+                        ),
+                    ).execute()
+            response.exception?.let { throw it }
+
+            val linkedBranch =
+                response.data?.createLinkedBranch?.linkedBranch
+                    ?: throw GitHubApiException(
+                        response.errors?.firstOrNull()?.message
+                            ?: "Unable to create linked branch",
+                    )
+
+            val resolvedName =
+                linkedBranch.ref
+                    ?.name
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { trimmedName }
+            return LinkedBranchItem(
+                id = linkedBranch.id,
+                name = resolvedName,
             )
         }
 
@@ -882,5 +967,305 @@ internal fun GetPullRequestCommitsQuery.Commits.toPrCommitsPage(): PrCommitsPage
         commits = items,
         hasNextPage = pageInfo.hasNextPage,
         endCursor = pageInfo.endCursor,
+    )
+}
+
+private data class LinkedItemKey(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val isPullRequest: Boolean,
+)
+
+private fun LinkedItemRelationship.priority(): Int =
+    when (this) {
+        LinkedItemRelationship.CLOSED_BY -> 4
+        LinkedItemRelationship.CLOSES -> 3
+        LinkedItemRelationship.CONNECTED -> 2
+        LinkedItemRelationship.MENTIONED -> 1
+    }
+
+private fun IssueState.toLinkedIssueState(): IssuePrState =
+    when (this) {
+        IssueState.OPEN -> IssuePrState.OPEN
+        else -> IssuePrState.CLOSED
+    }
+
+private fun PullRequestState.toLinkedPrState(): IssuePrState =
+    when (this) {
+        PullRequestState.OPEN -> IssuePrState.OPEN
+        PullRequestState.MERGED -> IssuePrState.MERGED
+        else -> IssuePrState.CLOSED
+    }
+
+private fun LinkedItemKey.normalized(): LinkedItemKey =
+    copy(
+        owner = owner.lowercase(),
+        repo = repo.lowercase(),
+    )
+
+private fun MutableMap<LinkedItemKey, LinkedIssuePrItem>.putStrongestLink(candidate: LinkedIssuePrItem) {
+    val key =
+        LinkedItemKey(
+            owner = candidate.owner,
+            repo = candidate.repo,
+            number = candidate.number,
+            isPullRequest = candidate.isPullRequest,
+        ).normalized()
+    val existing = this[key]
+    if (existing == null || candidate.relationship.priority() >= existing.relationship.priority()) {
+        this[key] = candidate
+    }
+}
+
+internal fun GetIssueDetailQuery.Issue.toLinkedBranches(): List<LinkedBranchItem> =
+    linkedBranches.nodes
+        ?.mapNotNull { node ->
+            val name =
+                node
+                    ?.ref
+                    ?.name
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null
+            LinkedBranchItem(
+                id = node.id,
+                name = name,
+            )
+        }.orEmpty()
+        .distinctBy { it.name }
+
+internal fun GetIssueDetailQuery.Issue.toLinkedItems(
+    currentOwner: String,
+    currentRepo: String,
+): List<LinkedIssuePrItem> {
+    val manualConnected = LinkedHashMap<LinkedItemKey, LinkedIssuePrItem>()
+    val timelineLinks = LinkedHashMap<LinkedItemKey, LinkedIssuePrItem>()
+
+    fun isSameItem(
+        itemOwner: String,
+        itemRepo: String,
+        itemNumber: Int,
+        isPullRequest: Boolean,
+    ): Boolean =
+        !isPullRequest &&
+            itemNumber == number &&
+            itemOwner.equals(currentOwner, ignoreCase = true) &&
+            itemRepo.equals(currentRepo, ignoreCase = true)
+
+    timelineItems.nodes.orEmpty().forEach { node ->
+        node ?: return@forEach
+
+        node.onConnectedEvent?.let { connected ->
+            val pr = connected.source.onPullRequest ?: return@let
+            val prOwner = pr.repository.owner.login
+            val prRepo = pr.repository.name
+            val key =
+                LinkedItemKey(
+                    owner = prOwner,
+                    repo = prRepo,
+                    number = pr.number,
+                    isPullRequest = true,
+                ).normalized()
+            manualConnected[key] =
+                LinkedIssuePrItem(
+                    owner = prOwner,
+                    repo = prRepo,
+                    number = pr.number,
+                    title = pr.title,
+                    state = pr.prState.toLinkedPrState(),
+                    isPullRequest = true,
+                    isDraft = pr.isDraft,
+                    relationship = LinkedItemRelationship.CONNECTED,
+                    isCrossRepository =
+                        connected.isCrossRepository ||
+                            !prOwner.equals(currentOwner, ignoreCase = true) ||
+                            !prRepo.equals(currentRepo, ignoreCase = true),
+                )
+        }
+
+        node.onDisconnectedEvent?.let { disconnected ->
+            val pr = disconnected.source.onPullRequest ?: return@let
+            val key =
+                LinkedItemKey(
+                    owner = pr.repository.owner.login,
+                    repo = pr.repository.name,
+                    number = pr.number,
+                    isPullRequest = true,
+                ).normalized()
+            manualConnected.remove(key)
+        }
+
+        node.onCrossReferencedEvent?.let { crossRef ->
+            crossRef.source.onPullRequest?.let { pr ->
+                val prOwner = pr.repository.owner.login
+                val prRepo = pr.repository.name
+                val prState = pr.prState.toLinkedPrState()
+                val relationship =
+                    when {
+                        crossRef.willCloseTarget && prState == IssuePrState.MERGED -> LinkedItemRelationship.CLOSED_BY
+                        crossRef.willCloseTarget -> LinkedItemRelationship.CLOSES
+                        else -> LinkedItemRelationship.MENTIONED
+                    }
+                timelineLinks.putStrongestLink(
+                    LinkedIssuePrItem(
+                        owner = prOwner,
+                        repo = prRepo,
+                        number = pr.number,
+                        title = pr.title,
+                        state = prState,
+                        isPullRequest = true,
+                        isDraft = pr.isDraft,
+                        relationship = relationship,
+                        isCrossRepository =
+                            crossRef.isCrossRepository ||
+                                !prOwner.equals(currentOwner, ignoreCase = true) ||
+                                !prRepo.equals(currentRepo, ignoreCase = true),
+                    ),
+                )
+            }
+            crossRef.source.onIssue?.let { refIssue ->
+                val refOwner = refIssue.repository.owner.login
+                val refRepo = refIssue.repository.name
+                if (!isSameItem(refOwner, refRepo, refIssue.number, isPullRequest = false)) {
+                    timelineLinks.putStrongestLink(
+                        LinkedIssuePrItem(
+                            owner = refOwner,
+                            repo = refRepo,
+                            number = refIssue.number,
+                            title = refIssue.title,
+                            state = refIssue.issueState.toLinkedIssueState(),
+                            isPullRequest = false,
+                            relationship = LinkedItemRelationship.MENTIONED,
+                            isCrossRepository =
+                                crossRef.isCrossRepository ||
+                                    !refOwner.equals(currentOwner, ignoreCase = true) ||
+                                    !refRepo.equals(currentRepo, ignoreCase = true),
+                        ),
+                    )
+                }
+            }
+        }
+
+        node.onClosedEvent?.closer?.onPullRequest?.let { pr ->
+            val prOwner = pr.repository.owner.login
+            val prRepo = pr.repository.name
+            timelineLinks.putStrongestLink(
+                LinkedIssuePrItem(
+                    owner = prOwner,
+                    repo = prRepo,
+                    number = pr.number,
+                    title = pr.title,
+                    state = pr.prState.toLinkedPrState(),
+                    isPullRequest = true,
+                    isDraft = pr.isDraft,
+                    relationship = LinkedItemRelationship.CLOSED_BY,
+                    isCrossRepository =
+                        !prOwner.equals(currentOwner, ignoreCase = true) ||
+                            !prRepo.equals(currentRepo, ignoreCase = true),
+                ),
+            )
+        }
+    }
+
+    val merged = LinkedHashMap<LinkedItemKey, LinkedIssuePrItem>(timelineLinks)
+    manualConnected.values.forEach { merged.putStrongestLink(it) }
+
+    return merged.values.sortedWith(
+        compareByDescending<LinkedIssuePrItem> { it.relationship != LinkedItemRelationship.MENTIONED }
+            .thenByDescending { it.isPullRequest }
+            .thenByDescending { it.relationship.priority() }
+            .thenByDescending { it.number },
+    )
+}
+
+internal fun GetPullRequestDetailQuery.PullRequest.toLinkedItems(
+    currentOwner: String,
+    currentRepo: String,
+): List<LinkedIssuePrItem> {
+    val merged = LinkedHashMap<LinkedItemKey, LinkedIssuePrItem>()
+    val closingRelationship =
+        if (state == PullRequestState.MERGED) {
+            LinkedItemRelationship.CLOSED_BY
+        } else {
+            LinkedItemRelationship.CLOSES
+        }
+
+    closingIssuesReferences
+        ?.nodes
+        .orEmpty()
+        .forEach { issue ->
+            issue ?: return@forEach
+            val issueOwner = issue.repository.owner.login
+            val issueRepo = issue.repository.name
+            merged.putStrongestLink(
+                LinkedIssuePrItem(
+                    owner = issueOwner,
+                    repo = issueRepo,
+                    number = issue.number,
+                    title = issue.title,
+                    state = issue.state.toLinkedIssueState(),
+                    isPullRequest = false,
+                    relationship = closingRelationship,
+                    isCrossRepository =
+                        !issueOwner.equals(currentOwner, ignoreCase = true) ||
+                            !issueRepo.equals(currentRepo, ignoreCase = true),
+                ),
+            )
+        }
+
+    timelineItems.nodes.orEmpty().forEach { node ->
+        val crossRef = node?.onCrossReferencedEvent ?: return@forEach
+        crossRef.source.onIssue?.let { issue ->
+            val issueOwner = issue.repository.owner.login
+            val issueRepo = issue.repository.name
+            merged.putStrongestLink(
+                LinkedIssuePrItem(
+                    owner = issueOwner,
+                    repo = issueRepo,
+                    number = issue.number,
+                    title = issue.title,
+                    state = issue.issueState.toLinkedIssueState(),
+                    isPullRequest = false,
+                    relationship = LinkedItemRelationship.MENTIONED,
+                    isCrossRepository =
+                        crossRef.isCrossRepository ||
+                            !issueOwner.equals(currentOwner, ignoreCase = true) ||
+                            !issueRepo.equals(currentRepo, ignoreCase = true),
+                ),
+            )
+        }
+        crossRef.source.onPullRequest?.let { refPr ->
+            val refOwner = refPr.repository.owner.login
+            val refRepo = refPr.repository.name
+            val isSelf =
+                refPr.number == number &&
+                    refOwner.equals(currentOwner, ignoreCase = true) &&
+                    refRepo.equals(currentRepo, ignoreCase = true)
+            if (!isSelf) {
+                merged.putStrongestLink(
+                    LinkedIssuePrItem(
+                        owner = refOwner,
+                        repo = refRepo,
+                        number = refPr.number,
+                        title = refPr.title,
+                        state = refPr.prState.toLinkedPrState(),
+                        isPullRequest = true,
+                        isDraft = refPr.isDraft,
+                        relationship = LinkedItemRelationship.MENTIONED,
+                        isCrossRepository =
+                            crossRef.isCrossRepository ||
+                                !refOwner.equals(currentOwner, ignoreCase = true) ||
+                                !refRepo.equals(currentRepo, ignoreCase = true),
+                    ),
+                )
+            }
+        }
+    }
+
+    return merged.values.sortedWith(
+        compareByDescending<LinkedIssuePrItem> { it.relationship != LinkedItemRelationship.MENTIONED }
+            .thenByDescending { it.relationship.priority() }
+            .thenByDescending { it.number },
     )
 }

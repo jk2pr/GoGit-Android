@@ -52,6 +52,16 @@ fragment CreatePrRepoFields on Repository {
             dueOn
         }
     }
+    issues(first: 50, states: [OPEN], orderBy: { field: CREATED_AT, direction: DESC }) {
+        nodes {
+            id
+            number
+            title
+            author {
+                login
+            }
+        }
+    }
 }
 
 query getCreatePrContext($owner: String!, $repo: String!) {

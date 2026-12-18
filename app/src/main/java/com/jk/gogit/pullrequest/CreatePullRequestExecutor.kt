@@ -363,6 +363,20 @@ class CreatePullRequestExecutor
                         }
                     }.orEmpty()
 
+            val openIssueOptions =
+                issues
+                    .nodes
+                    ?.mapNotNull { node ->
+                        node?.let {
+                            CreatePrOpenIssueOption(
+                                id = it.id,
+                                number = it.number,
+                                title = it.title,
+                                authorLogin = it.author?.login.orEmpty(),
+                            )
+                        }
+                    }.orEmpty()
+
             return CreatePrRepoTarget(
                 id = id,
                 owner = owner.login,
@@ -376,6 +390,7 @@ class CreatePullRequestExecutor
                 teams = teamOptions,
                 labels = labelOptions,
                 milestones = milestoneOptions,
+                openIssues = openIssueOptions,
             )
         }
 

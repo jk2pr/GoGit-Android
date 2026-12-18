@@ -1,9 +1,11 @@
 package com.jk.gogit.pullrequest
 
+import com.hoppers.GetIssueDetailQuery
 import com.hoppers.GetPullRequestCommitsQuery
 import com.hoppers.GetPullRequestDetailQuery
 import com.hoppers.type.CheckConclusionState
 import com.hoppers.type.CheckStatusState
+import com.hoppers.type.IssueState
 import com.hoppers.type.MergeableState
 import com.hoppers.type.PullRequestReviewState
 import com.hoppers.type.PullRequestState
@@ -1215,6 +1217,430 @@ class IssuePrDetailViewModelTest {
             assertEquals(3, secondPage.totalCount)
         }
 
+    @Test
+    fun `ensureCommitsLoaded works when issue route resolves to pull request detail`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    overrideIsPullRequest = true
+                    commitPages[null] =
+                        PrCommitsPage(
+                            totalCount = 1,
+                            commits = listOf(samplePrCommit(oid = "sha-46", dateHeader = "Today")),
+                            hasNextPage = false,
+                            endCursor = null,
+                        )
+                }
+
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "jk2pr",
+                    repo = "GoGit-Android",
+                    number = 46,
+                    isPullRequest = false,
+                )
+            advanceUntilIdle()
+
+            val detail = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertTrue(detail.isPullRequest)
+
+            viewModel.ensureCommitsLoaded()
+            advanceUntilIdle()
+
+            assertEquals(1, fake.commitFetchCount)
+            val commits = (viewModel.commitsStateFlow.value as UiState.Content<PrCommitsUiModel>).data
+            assertEquals(listOf("sha-46"), commits.commits.map { it.oid })
+        }
+
+    @Test
+    fun `issue toLinkedItems handles cross-references, manual connect and disconnect, closed events, and branches`() {
+        val issue =
+            GetIssueDetailQuery.Issue(
+                id = "issue-12",
+                number = 12,
+                title = "Add Issue-PR linking",
+                body = "",
+                state = IssueState.CLOSED,
+                createdAt = "2026-12-17T00:00:00Z",
+                viewerCanClose = false,
+                viewerCanReopen = true,
+                author = null,
+                labels = null,
+                comments = GetIssueDetailQuery.Comments(nodes = emptyList()),
+                linkedBranches =
+                    GetIssueDetailQuery.LinkedBranches(
+                        nodes =
+                            listOf(
+                                GetIssueDetailQuery.Node2(
+                                    id = "lb-1",
+                                    ref = GetIssueDetailQuery.Ref(name = "feat/issue-pr-linking"),
+                                ),
+                                GetIssueDetailQuery.Node2(
+                                    id = "lb-2",
+                                    ref = null,
+                                ),
+                            ),
+                    ),
+                timelineItems =
+                    GetIssueDetailQuery.TimelineItems(
+                        nodes =
+                            listOf(
+                                // PR #40 manually connected then disconnected -> should be excluded
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "ConnectedEvent",
+                                    onCrossReferencedEvent = null,
+                                    onConnectedEvent =
+                                        GetIssueDetailQuery.OnConnectedEvent(
+                                            isCrossRepository = false,
+                                            source =
+                                                GetIssueDetailQuery.Source1(
+                                                    __typename = "PullRequest",
+                                                    onPullRequest =
+                                                        GetIssueDetailQuery.OnPullRequest1(
+                                                            number = 40,
+                                                            title = "Disconnected PR",
+                                                            prState = PullRequestState.OPEN,
+                                                            isDraft = false,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository3(
+                                                                    name = "GoGit-Android",
+                                                                    owner = GetIssueDetailQuery.Owner2("jk2pr"),
+                                                                ),
+                                                        ),
+                                                ),
+                                        ),
+                                    onDisconnectedEvent = null,
+                                    onClosedEvent = null,
+                                ),
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "DisconnectedEvent",
+                                    onCrossReferencedEvent = null,
+                                    onConnectedEvent = null,
+                                    onDisconnectedEvent =
+                                        GetIssueDetailQuery.OnDisconnectedEvent(
+                                            isCrossRepository = false,
+                                            source =
+                                                GetIssueDetailQuery.Source2(
+                                                    __typename = "PullRequest",
+                                                    onPullRequest =
+                                                        GetIssueDetailQuery.OnPullRequest2(
+                                                            number = 40,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository4(
+                                                                    name = "GoGit-Android",
+                                                                    owner = GetIssueDetailQuery.Owner3("jk2pr"),
+                                                                ),
+                                                        ),
+                                                ),
+                                        ),
+                                    onClosedEvent = null,
+                                ),
+                                // PR #46 cross-referenced with willCloseTarget=true and closed the issue via ClosedEvent
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "CrossReferencedEvent",
+                                    onCrossReferencedEvent =
+                                        GetIssueDetailQuery.OnCrossReferencedEvent(
+                                            willCloseTarget = true,
+                                            isCrossRepository = false,
+                                            source =
+                                                GetIssueDetailQuery.Source(
+                                                    __typename = "PullRequest",
+                                                    onPullRequest =
+                                                        GetIssueDetailQuery.OnPullRequest(
+                                                            number = 46,
+                                                            title = "PR Commits tab",
+                                                            prState = PullRequestState.MERGED,
+                                                            isDraft = false,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository1(
+                                                                    name = "GoGit-Android",
+                                                                    owner = GetIssueDetailQuery.Owner("jk2pr"),
+                                                                ),
+                                                        ),
+                                                    onIssue = null,
+                                                ),
+                                        ),
+                                    onConnectedEvent = null,
+                                    onDisconnectedEvent = null,
+                                    onClosedEvent = null,
+                                ),
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "ClosedEvent",
+                                    onCrossReferencedEvent = null,
+                                    onConnectedEvent = null,
+                                    onDisconnectedEvent = null,
+                                    onClosedEvent =
+                                        GetIssueDetailQuery.OnClosedEvent(
+                                            closer =
+                                                GetIssueDetailQuery.Closer(
+                                                    __typename = "PullRequest",
+                                                    onPullRequest =
+                                                        GetIssueDetailQuery.OnPullRequest3(
+                                                            number = 46,
+                                                            title = "PR Commits tab",
+                                                            prState = PullRequestState.MERGED,
+                                                            isDraft = false,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository5(
+                                                                    name = "GoGit-Android",
+                                                                    owner = GetIssueDetailQuery.Owner4("jk2pr"),
+                                                                ),
+                                                        ),
+                                                ),
+                                        ),
+                                ),
+                                // PR #47 manually connected (active)
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "ConnectedEvent",
+                                    onCrossReferencedEvent = null,
+                                    onConnectedEvent =
+                                        GetIssueDetailQuery.OnConnectedEvent(
+                                            isCrossRepository = false,
+                                            source =
+                                                GetIssueDetailQuery.Source1(
+                                                    __typename = "PullRequest",
+                                                    onPullRequest =
+                                                        GetIssueDetailQuery.OnPullRequest1(
+                                                            number = 47,
+                                                            title = "Repo branch UX",
+                                                            prState = PullRequestState.OPEN,
+                                                            isDraft = true,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository3(
+                                                                    name = "GoGit-Android",
+                                                                    owner = GetIssueDetailQuery.Owner2("jk2pr"),
+                                                                ),
+                                                        ),
+                                                ),
+                                        ),
+                                    onDisconnectedEvent = null,
+                                    onClosedEvent = null,
+                                ),
+                                // Issue #5 mentioned this issue from another repo
+                                GetIssueDetailQuery.Node3(
+                                    __typename = "CrossReferencedEvent",
+                                    onCrossReferencedEvent =
+                                        GetIssueDetailQuery.OnCrossReferencedEvent(
+                                            willCloseTarget = false,
+                                            isCrossRepository = true,
+                                            source =
+                                                GetIssueDetailQuery.Source(
+                                                    __typename = "Issue",
+                                                    onPullRequest = null,
+                                                    onIssue =
+                                                        GetIssueDetailQuery.OnIssue(
+                                                            number = 5,
+                                                            title = "Tracking issue",
+                                                            issueState = IssueState.OPEN,
+                                                            repository =
+                                                                GetIssueDetailQuery.Repository2(
+                                                                    name = "OtherRepo",
+                                                                    owner = GetIssueDetailQuery.Owner1("octocat"),
+                                                                ),
+                                                        ),
+                                                ),
+                                        ),
+                                    onConnectedEvent = null,
+                                    onDisconnectedEvent = null,
+                                    onClosedEvent = null,
+                                ),
+                            ),
+                    ),
+            )
+
+        val linkedBranches = issue.toLinkedBranches()
+        assertEquals(listOf("feat/issue-pr-linking"), linkedBranches.map { it.name })
+
+        val linkedItems = issue.toLinkedItems(currentOwner = "jk2pr", currentRepo = "GoGit-Android")
+        assertEquals(3, linkedItems.size)
+
+        // PRs closing/connected first, sorted by priority then number
+        assertEquals(46, linkedItems[0].number)
+        assertEquals(LinkedItemRelationship.CLOSED_BY, linkedItems[0].relationship)
+        assertEquals(IssuePrState.MERGED, linkedItems[0].state)
+        assertTrue(linkedItems[0].isPullRequest)
+
+        assertEquals(47, linkedItems[1].number)
+        assertEquals(LinkedItemRelationship.CONNECTED, linkedItems[1].relationship)
+        assertTrue(linkedItems[1].isDraft)
+
+        assertEquals(5, linkedItems[2].number)
+        assertEquals(LinkedItemRelationship.MENTIONED, linkedItems[2].relationship)
+        assertTrue(linkedItems[2].isCrossRepository)
+        assertEquals(false, linkedItems[2].isPullRequest)
+    }
+
+    @Test
+    fun `pull request toLinkedItems combines closingIssuesReferences and cross-references without duplicates`() {
+        val pr =
+            samplePullRequest(
+                state = PullRequestState.OPEN,
+                closingIssues =
+                    listOf(
+                        GetPullRequestDetailQuery.Node8(
+                            number = 12,
+                            title = "Fix crash on empty commits",
+                            state = IssueState.OPEN,
+                            repository =
+                                GetPullRequestDetailQuery.Repository1(
+                                    name = "GoGit-Android",
+                                    owner = GetPullRequestDetailQuery.Owner("jk2pr"),
+                                ),
+                        ),
+                    ),
+                timelineCrossRefs =
+                    listOf(
+                        // Same issue #12 also cross-referenced -> CLOSES should win over MENTIONED
+                        GetPullRequestDetailQuery.Node9(
+                            __typename = "CrossReferencedEvent",
+                            onCrossReferencedEvent =
+                                GetPullRequestDetailQuery.OnCrossReferencedEvent(
+                                    isCrossRepository = false,
+                                    source =
+                                        GetPullRequestDetailQuery.Source(
+                                            __typename = "Issue",
+                                            onIssue =
+                                                GetPullRequestDetailQuery.OnIssue(
+                                                    number = 12,
+                                                    title = "Fix crash on empty commits",
+                                                    issueState = IssueState.OPEN,
+                                                    repository =
+                                                        GetPullRequestDetailQuery.Repository2(
+                                                            name = "GoGit-Android",
+                                                            owner = GetPullRequestDetailQuery.Owner1("jk2pr"),
+                                                        ),
+                                                ),
+                                            onPullRequest = null,
+                                        ),
+                                ),
+                        ),
+                        // Another PR #50 mentioned this PR
+                        GetPullRequestDetailQuery.Node9(
+                            __typename = "CrossReferencedEvent",
+                            onCrossReferencedEvent =
+                                GetPullRequestDetailQuery.OnCrossReferencedEvent(
+                                    isCrossRepository = false,
+                                    source =
+                                        GetPullRequestDetailQuery.Source(
+                                            __typename = "PullRequest",
+                                            onIssue = null,
+                                            onPullRequest =
+                                                GetPullRequestDetailQuery.OnPullRequest(
+                                                    number = 50,
+                                                    title = "Follow-up cleanup",
+                                                    prState = PullRequestState.OPEN,
+                                                    isDraft = false,
+                                                    repository =
+                                                        GetPullRequestDetailQuery.Repository3(
+                                                            name = "GoGit-Android",
+                                                            owner = GetPullRequestDetailQuery.Owner2("jk2pr"),
+                                                        ),
+                                                ),
+                                        ),
+                                ),
+                        ),
+                    ),
+            )
+
+        val linked = pr.toLinkedItems(currentOwner = "jk2pr", currentRepo = "GoGit-Android")
+        assertEquals(2, linked.size)
+        assertEquals(12, linked[0].number)
+        assertEquals(LinkedItemRelationship.CLOSES, linked[0].relationship)
+        assertEquals(false, linked[0].isPullRequest)
+
+        assertEquals(50, linked[1].number)
+        assertEquals(LinkedItemRelationship.MENTIONED, linked[1].relationship)
+        assertTrue(linked[1].isPullRequest)
+    }
+
+    @Test
+    fun `createLinkedBranch adds linked branch, emits createdBranchFlow, and increments mutation count`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    viewerCanCreateBranch = true
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 42,
+                    isPullRequest = false,
+                )
+            advanceUntilIdle()
+
+            viewModel.createLinkedBranch("42-fix-login-crash")
+            advanceUntilIdle()
+
+            val detail = (viewModel.detailStateFlow.value as UiState.Content<IssuePrDetailUiModel>).data
+            assertEquals(listOf("42-fix-login-crash"), detail.linkedBranches.map { it.name })
+            assertEquals("42-fix-login-crash", viewModel.createdBranchFlow.value?.name)
+            assertEquals(1, viewModel.mutationCountFlow.value)
+            assertEquals(IssuePrActionState.Idle, viewModel.actionStateFlow.value)
+
+            viewModel.consumeCreatedBranch()
+            assertNull(viewModel.createdBranchFlow.value)
+        }
+
+    @Test
+    fun `createLinkedBranch rejects invalid names and surfaces API errors`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    viewerCanCreateBranch = true
+                }
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 42,
+                    isPullRequest = false,
+                )
+            advanceUntilIdle()
+
+            viewModel.createLinkedBranch("   ")
+            assertEquals(
+                IssuePrActionState.Error("Branch name cannot be empty."),
+                viewModel.actionStateFlow.value,
+            )
+            viewModel.clearActionError()
+
+            viewModel.createLinkedBranch("42 fix crash")
+            assertEquals(
+                IssuePrActionState.Error("Branch name cannot contain spaces."),
+                viewModel.actionStateFlow.value,
+            )
+            viewModel.clearActionError()
+
+            fake.createBranchError = GitHubApiException("Branch already exists")
+            viewModel.createLinkedBranch("42-fix-crash")
+            advanceUntilIdle()
+
+            assertEquals(
+                IssuePrActionState.Error("Branch already exists"),
+                viewModel.actionStateFlow.value,
+            )
+            assertNull(viewModel.createdBranchFlow.value)
+        }
+
+    @Test
+    fun `suggestLinkedBranchName builds GitHub style branch slug`() {
+        assertEquals(
+            "42-fix-crash-on-login-screen",
+            suggestLinkedBranchName(42, "Fix crash on Login screen!!"),
+        )
+        assertEquals(
+            "issue-99",
+            suggestLinkedBranchName(99, "🚀🔥"),
+        )
+    }
+
     private fun samplePrCommit(
         oid: String,
         dateHeader: String,
@@ -1238,16 +1664,19 @@ class IssuePrDetailViewModelTest {
         )
 
     private fun samplePullRequest(
+        state: PullRequestState = PullRequestState.OPEN,
         comments: List<GetPullRequestDetailQuery.Node1> = emptyList(),
         reviews: List<GetPullRequestDetailQuery.Node5> = emptyList(),
         reviewThreads: List<GetPullRequestDetailQuery.Node6> = emptyList(),
+        closingIssues: List<GetPullRequestDetailQuery.Node8> = emptyList(),
+        timelineCrossRefs: List<GetPullRequestDetailQuery.Node9> = emptyList(),
     ): GetPullRequestDetailQuery.PullRequest =
         GetPullRequestDetailQuery.PullRequest(
             id = "pr-39",
             number = 39,
             title = "Sample PR",
             body = "",
-            state = PullRequestState.OPEN,
+            state = state,
             createdAt = "2026-12-13T00:00:00Z",
             isDraft = false,
             mergeable = MergeableState.MERGEABLE,
@@ -1270,6 +1699,8 @@ class IssuePrDetailViewModelTest {
             reviewRequests = null,
             reviews = GetPullRequestDetailQuery.Reviews(nodes = reviews),
             reviewThreads = GetPullRequestDetailQuery.ReviewThreads(nodes = reviewThreads),
+            closingIssuesReferences = GetPullRequestDetailQuery.ClosingIssuesReferences(nodes = closingIssues),
+            timelineItems = GetPullRequestDetailQuery.TimelineItems(nodes = timelineCrossRefs),
         )
 
     private class FakeIssuePrDetailDataSource : IssuePrDetailDataSource {
@@ -1277,8 +1708,10 @@ class IssuePrDetailViewModelTest {
         var commentError: Throwable? = null
         var mergeError: Throwable? = null
         var reviewError: Throwable? = null
+        var createBranchError: Throwable? = null
         var commitFetchCount: Int = 0
         val commitPages = mutableMapOf<String?, PrCommitsPage>()
+        var overrideIsPullRequest: Boolean? = null
         var isDraft: Boolean = false
         var mergeable: PrMergeableState = PrMergeableState.MERGEABLE
         var allowedMergeMethods: List<PrMergeMethod> =
@@ -1291,6 +1724,8 @@ class IssuePrDetailViewModelTest {
         var lastMergeMethod: PrMergeMethod? = null
         var lastReviewEvent: PrReviewEvent? = null
         val addedComments = mutableListOf<String>()
+        var viewerCanCreateBranch: Boolean = false
+        val createdBranchNames = mutableListOf<String>()
 
         override suspend fun fetchDetail(
             owner: String,
@@ -1305,7 +1740,7 @@ class IssuePrDetailViewModelTest {
                 title = "Sample Issue",
                 body = "Issue body",
                 state = IssuePrState.OPEN,
-                isPullRequest = isPullRequest,
+                isPullRequest = overrideIsPullRequest ?: isPullRequest,
                 createdAt = "just now",
                 authorLogin = owner,
                 authorAvatarUrl = "",
@@ -1322,6 +1757,10 @@ class IssuePrDetailViewModelTest {
                 reviewDecision = reviewDecision,
                 requestedReviewers = requestedReviewers,
                 reviews = reviews.toList(),
+                repositoryId = "repo-id-1",
+                defaultBranchName = "master",
+                defaultBranchHeadOid = "abcdef1234567890",
+                viewerCanCreateBranch = viewerCanCreateBranch,
             )
         }
 
@@ -1404,6 +1843,20 @@ class IssuePrDetailViewModelTest {
             reviews.removeAll { it.authorLogin == item.authorLogin }
             reviews.add(item)
             return item
+        }
+
+        override suspend fun createLinkedBranch(
+            issueId: String,
+            repositoryId: String,
+            oid: String,
+            branchName: String,
+        ): LinkedBranchItem {
+            createBranchError?.let { throw it }
+            createdBranchNames.add(branchName)
+            return LinkedBranchItem(
+                id = "branch-${createdBranchNames.size}",
+                name = branchName,
+            )
         }
 
         override suspend fun fetchPullRequestCommits(

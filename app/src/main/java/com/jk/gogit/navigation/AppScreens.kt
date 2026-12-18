@@ -63,6 +63,7 @@ sealed interface AppRoute {
         val owner: String,
         val repoName: String,
         val initialHeadBranch: String = "",
+        val initialLinkedIssueNumber: Int = 0,
     ) : AppRoute
 
     @Serializable

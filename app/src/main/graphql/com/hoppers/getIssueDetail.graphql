@@ -30,6 +30,110 @@ query getIssueDetail($owner: String!, $repoName: String!, $number: Int!) {
                     }
                 }
             }
+            linkedBranches(first: 10) {
+                nodes {
+                    id
+                    ref {
+                        name
+                    }
+                }
+            }
+            timelineItems(
+                last: 50
+                itemTypes: [CROSS_REFERENCED_EVENT, CONNECTED_EVENT, DISCONNECTED_EVENT, CLOSED_EVENT]
+            ) {
+                nodes {
+                    __typename
+                    ... on CrossReferencedEvent {
+                        willCloseTarget
+                        isCrossRepository
+                        source {
+                            __typename
+                            ... on PullRequest {
+                                number
+                                title
+                                prState: state
+                                isDraft
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                            ... on Issue {
+                                number
+                                title
+                                issueState: state
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ... on ConnectedEvent {
+                        isCrossRepository
+                        source {
+                            __typename
+                            ... on PullRequest {
+                                number
+                                title
+                                prState: state
+                                isDraft
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ... on DisconnectedEvent {
+                        isCrossRepository
+                        source {
+                            __typename
+                            ... on PullRequest {
+                                number
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ... on ClosedEvent {
+                        closer {
+                            __typename
+                            ... on PullRequest {
+                                number
+                                title
+                                prState: state
+                                isDraft
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        id
+        viewerPermission
+        defaultBranchRef {
+            name
+            target {
+                oid
+            }
         }
     }
 }

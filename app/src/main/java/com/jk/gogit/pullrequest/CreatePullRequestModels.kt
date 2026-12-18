@@ -28,6 +28,13 @@ data class CreatePrMilestoneOption(
     val dueOn: String = "",
 )
 
+data class CreatePrOpenIssueOption(
+    val id: String,
+    val number: Int,
+    val title: String,
+    val authorLogin: String = "",
+)
+
 data class CreatePrRepoTarget(
     val id: String,
     val owner: String,
@@ -41,6 +48,7 @@ data class CreatePrRepoTarget(
     val teams: List<CreatePrTeamOption> = emptyList(),
     val labels: List<CreatePrLabelOption> = emptyList(),
     val milestones: List<CreatePrMilestoneOption> = emptyList(),
+    val openIssues: List<CreatePrOpenIssueOption> = emptyList(),
 )
 
 data class CreatePrContextUiModel(
@@ -149,6 +157,7 @@ data class CreatePullRequestFormState(
     val selectedAssigneeIds: Set<String> = emptySet(),
     val selectedLabelIds: Set<String> = emptySet(),
     val selectedMilestoneId: String? = null,
+    val selectedClosingIssueNumbers: Set<Int> = emptySet(),
 ) {
     val isCrossRepo: Boolean
         get() = baseRepo.id != headRepo.id

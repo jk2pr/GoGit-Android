@@ -137,6 +137,7 @@ fun Start() {
                 repo = route.repoName,
                 number = route.number,
                 isPullRequest = route.isPullRequest,
+                currentBackStackEntry = backStackEntry,
                 onNeedsParentRefresh = {
                     navController
                         .parentBackStackEntry(backStackEntry)
@@ -161,6 +162,7 @@ fun Start() {
                 owner = route.owner,
                 repoName = route.repoName,
                 initialHeadBranch = route.initialHeadBranch,
+                initialLinkedIssueNumber = route.initialLinkedIssueNumber,
                 onPullRequestCreated = {
                     navController
                         .parentBackStackEntry(backStackEntry)

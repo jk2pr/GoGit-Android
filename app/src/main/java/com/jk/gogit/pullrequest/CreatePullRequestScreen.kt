@@ -110,6 +110,7 @@ private enum class CreatePrPickerTarget {
     ASSIGNEES,
     LABELS,
     MILESTONE,
+    CLOSING_ISSUES,
 }
 
 @Composable
@@ -117,6 +118,7 @@ fun CreatePullRequestScreen(
     owner: String = "",
     repoName: String = "",
     initialHeadBranch: String = "",
+    initialLinkedIssueNumber: Int = 0,
     onPullRequestCreated: () -> Unit = {},
 ) {
     if (owner.isBlank() || repoName.isBlank()) {
@@ -131,7 +133,7 @@ fun CreatePullRequestScreen(
     val coroutineScope = rememberCoroutineScope()
     val viewModel =
         koinViewModel<CreatePullRequestViewModel>(
-            parameters = { parametersOf(owner, repoName, initialHeadBranch) },
+            parameters = { parametersOf(owner, repoName, initialHeadBranch, initialLinkedIssueNumber) },
         )
 
     val contextState by viewModel.contextStateFlow.collectAsState()
@@ -226,6 +228,7 @@ fun CreatePullRequestScreen(
                         onAssignYourself = viewModel::assignYourself,
                         onToggleLabel = viewModel::toggleLabel,
                         onSelectMilestone = viewModel::selectMilestone,
+                        onToggleClosingIssue = viewModel::toggleClosingIssue,
                         onSubmit = viewModel::submitPullRequest,
                         onOpenExistingPr = { existingNumber ->
                             navController.navigate(
@@ -265,6 +268,7 @@ private fun CreatePullRequestContent(
     onAssignYourself: () -> Unit,
     onToggleLabel: (String) -> Unit,
     onSelectMilestone: (String?) -> Unit,
+    onToggleClosingIssue: (Int) -> Unit,
     onSubmit: () -> Unit,
     onOpenExistingPr: (Int) -> Unit,
 ) {
@@ -395,6 +399,13 @@ private fun CreatePullRequestContent(
                         onOpenMilestonePicker = { activePicker = CreatePrPickerTarget.MILESTONE },
                     )
 
+                    PullRequestDevelopmentCard(
+                        form = form,
+                        enabled = !isSubmitting,
+                        onOpenClosingIssuesPicker = { activePicker = CreatePrPickerTarget.CLOSING_ISSUES },
+                        onRemoveClosingIssue = onToggleClosingIssue,
+                    )
+
                     PullRequestSubmitCard(
                         form = form,
                         isSubmitting = isSubmitting,
@@ -510,6 +521,17 @@ private fun CreatePullRequestContent(
                         onSelectMilestone(milestoneId)
                         dismissPicker()
                     },
+                    onDismiss = { activePicker = null },
+                )
+            }
+
+            CreatePrPickerTarget.CLOSING_ISSUES -> {
+                ClosingIssuePickerSheet(
+                    sheetState = modalSheetState,
+                    openIssues = form.baseRepo.openIssues,
+                    selectedIssueNumbers = form.selectedClosingIssueNumbers,
+                    onToggleIssue = onToggleClosingIssue,
+                    onDone = dismissPicker,
                     onDismiss = { activePicker = null },
                 )
             }
@@ -1151,6 +1173,103 @@ private fun PullRequestOptionsCard(
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PullRequestDevelopmentCard(
+    form: CreatePullRequestFormState,
+    enabled: Boolean,
+    onOpenClosingIssuesPicker: () -> Unit,
+    onRemoveClosingIssue: (Int) -> Unit,
+) {
+    val sortedSelectedNumbers =
+        remember(form.selectedClosingIssueNumbers) {
+            form.selectedClosingIssueNumbers.sorted()
+        }
+    val issuesByNumber =
+        remember(form.baseRepo.openIssues) {
+            form.baseRepo.openIssues.associateBy { it.number }
+        }
+
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        MetadataOptionRow(
+            title = "Development · Closing issues",
+            enabled = enabled,
+            onClick = onOpenClosingIssuesPicker,
+        ) {
+            if (sortedSelectedNumbers.isEmpty()) {
+                Text(
+                    text = "Link open issues that this pull request will close",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        sortedSelectedNumbers.forEach { issueNumber ->
+                            val issue = issuesByNumber[issueNumber]
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = GREEN_500.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, GREEN_500.copy(alpha = 0.35f)),
+                            ) {
+                                Row(
+                                    modifier =
+                                        Modifier.padding(
+                                            start = 8.dp,
+                                            end = 4.dp,
+                                            top = 4.dp,
+                                            bottom = 4.dp,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.issue_opened_16),
+                                        contentDescription = null,
+                                        tint = GREEN_500,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text =
+                                            if (issue != null) {
+                                                "#$issueNumber · ${issue.title}"
+                                            } else {
+                                                "#$issueNumber"
+                                            },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    IconButton(
+                                        onClick = { onRemoveClosingIssue(issueNumber) },
+                                        enabled = enabled,
+                                        modifier = Modifier.size(20.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Unlink #$issueNumber",
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text =
+                            "Appends ${sortedSelectedNumbers.joinToString(", ") { "Closes #$it" }} on submit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -2037,6 +2156,164 @@ private fun MilestonePickerSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClosingIssuePickerSheet(
+    sheetState: androidx.compose.material3.SheetState,
+    openIssues: List<CreatePrOpenIssueOption>,
+    selectedIssueNumbers: Set<Int>,
+    onToggleIssue: (Int) -> Unit,
+    onDone: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    val allIssues =
+        remember(openIssues, selectedIssueNumbers) {
+            val openNumbers = openIssues.mapTo(HashSet()) { it.number }
+            val extraSelected =
+                selectedIssueNumbers
+                    .filter { it > 0 && it !in openNumbers }
+                    .sorted()
+                    .map { number ->
+                        CreatePrOpenIssueOption(
+                            id = "selected-$number",
+                            number = number,
+                            title = "Issue #$number",
+                        )
+                    }
+            extraSelected + openIssues
+        }
+    val filteredIssues =
+        remember(allIssues, query) {
+            if (query.isBlank()) {
+                allIssues
+            } else {
+                val needle = query.trim().removePrefix("#")
+                allIssues.filter {
+                    it.number.toString().contains(needle, ignoreCase = true) ||
+                        it.title.contains(needle, ignoreCase = true) ||
+                        it.authorLogin.contains(needle, ignoreCase = true)
+                }
+            }
+        }
+
+    BackHandler(sheetState.isVisible) {
+        coroutineScope.launch { sheetState.hide() }.invokeOnCompletion {
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(
+        sheetState = sheetState,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SheetHeaderRow(title = "Link closing issues", onDone = onDone)
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search by #number, title, or author...") },
+                singleLine = true,
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (filteredIssues.isEmpty()) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text =
+                            if (allIssues.isEmpty()) {
+                                "No open issues in this repository"
+                            } else {
+                                "No matching open issues"
+                            },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                ) {
+                    itemsIndexed(filteredIssues, key = { _, issue -> issue.number }) { index, issue ->
+                        if (index > 0) {
+                            HorizontalDivider()
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleIssue(issue.number) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.issue_opened_16),
+                                contentDescription = "Open issue",
+                                tint = GREEN_500,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = issue.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val meta =
+                                    buildString {
+                                        append("#${issue.number}")
+                                        if (issue.authorLogin.isNotBlank()) {
+                                            append(" · opened by ${issue.authorLogin}")
+                                        }
+                                    }
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Checkbox(
+                                checked = issue.number in selectedIssueNumbers,
+                                onCheckedChange = { onToggleIssue(issue.number) },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
 @Composable
 private fun SheetHeaderRow(
     title: String,
@@ -2274,6 +2551,13 @@ private fun CreatePullRequestContentPreview() {
             description = "New feature or request",
         )
     val milestone = CreatePrMilestoneOption(id = "m-1", number = 1, title = "v1.3 Release")
+    val openIssue =
+        CreatePrOpenIssueOption(
+            id = "i-12",
+            number = 12,
+            title = "Support bidirectional Issue and PR links",
+            authorLogin = "jk2pr",
+        )
     val repo =
         CreatePrRepoTarget(
             id = "repo-1",
@@ -2286,6 +2570,7 @@ private fun CreatePullRequestContentPreview() {
             assignableUsers = listOf(viewer, reviewer),
             labels = listOf(label),
             milestones = listOf(milestone),
+            openIssues = listOf(openIssue),
         )
     GoGitTheme {
         CreatePullRequestContent(
@@ -2302,6 +2587,7 @@ private fun CreatePullRequestContentPreview() {
                     selectedAssigneeIds = setOf(viewer.id),
                     selectedLabelIds = setOf(label.id),
                     selectedMilestoneId = milestone.id,
+                    selectedClosingIssueNumbers = setOf(openIssue.number),
                 ),
             viewer = viewer,
             comparisonState =
@@ -2339,6 +2625,7 @@ private fun CreatePullRequestContentPreview() {
             onAssignYourself = {},
             onToggleLabel = {},
             onSelectMilestone = {},
+            onToggleClosingIssue = {},
             onSubmit = {},
             onOpenExistingPr = {},
         )

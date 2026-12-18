@@ -36,6 +36,8 @@ class CreatePullRequestViewModelTest {
     private val labelBug = CreatePrLabelOption(id = "label-bug", name = "bug", colorHex = "d73a4a")
     private val labelFeature = CreatePrLabelOption(id = "label-feat", name = "enhancement", colorHex = "a2eeef")
     private val milestoneV1 = CreatePrMilestoneOption(id = "ms-1", number = 1, title = "v1.0")
+    private val openIssue12 = CreatePrOpenIssueOption(id = "iss-12", number = 12, title = "Support closing issues", authorLogin = "jk2pr")
+    private val openIssue25 = CreatePrOpenIssueOption(id = "iss-25", number = 25, title = "Improve markdown links", authorLogin = "octocat")
 
     private val mainRepo =
         CreatePrRepoTarget(
@@ -51,6 +53,7 @@ class CreatePullRequestViewModelTest {
             teams = listOf(teamOption),
             labels = listOf(labelBug, labelFeature),
             milestones = listOf(milestoneV1),
+            openIssues = listOf(openIssue12, openIssue25),
         )
 
     private val forkRepo =
@@ -466,6 +469,88 @@ class CreatePullRequestViewModelTest {
             assertTrue(submitState is CreatePrSubmitState.Error)
             assertEquals("Permission denied", (submitState as CreatePrSubmitState.Error).message)
         }
+
+    @Test
+    fun `initialLinkedIssueNumber and toggleClosingIssue append Closes keywords on submit and reset on base repo change`() =
+        runTest(testDispatcher) {
+            val comparison =
+                BranchComparisonUiModel(
+                    status = BranchComparisonStatus.AHEAD,
+                    aheadBy = 1,
+                    behindBy = 0,
+                    totalCommits = 1,
+                    commits = listOf(CompareCommitUiModel("abc", "Fix issue", "", "jk2pr", "", "Today")),
+                )
+            val fake =
+                FakeCreatePullRequestDataSource(
+                    contextResult =
+                        Result.success(
+                            CreatePrContextUiModel(
+                                currentRepo = forkRepo,
+                                parentRepo = mainRepo,
+                                isFork = true,
+                                viewer = viewerUser,
+                            ),
+                        ),
+                    compareResult = Result.success(comparison),
+                )
+
+            val viewModel =
+                CreatePullRequestViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "contributor",
+                    repo = "GoGit-Android",
+                    initialHeadBranch = "feat/fork-change",
+                    initialLinkedIssueNumber = 12,
+                )
+            advanceUntilIdle()
+
+            assertEquals(setOf(12), viewModel.formStateFlow.value?.selectedClosingIssueNumbers)
+
+            viewModel.toggleClosingIssue(25)
+            assertEquals(setOf(12, 25), viewModel.formStateFlow.value?.selectedClosingIssueNumbers)
+
+            viewModel.submitPullRequest()
+            advanceUntilIdle()
+
+            val submitted = fake.lastSubmittedRequest!!
+            assertEquals("## Summary\n-\n\nCloses #12\nCloses #25", submitted.body)
+
+            viewModel.selectBaseRepository(forkRepo)
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.formStateFlow.value!!
+                    .selectedClosingIssueNumbers
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `appendClosingIssueKeywords avoids duplicating issues already referenced by closing keywords`() {
+        val bodyWithExistingKeywords =
+            """
+            Implements the fix.
+            Fixes #12
+            Resolves: jk2pr/GoGit-Android#25
+            Mentions #30 without closing
+            """.trimIndent()
+
+        val result =
+            appendClosingIssueKeywords(
+                body = bodyWithExistingKeywords,
+                issueNumbers = setOf(12, 25, 30),
+            )
+
+        assertEquals(
+            "$bodyWithExistingKeywords\n\nCloses #30",
+            result,
+        )
+        assertEquals(
+            "Closes #7",
+            appendClosingIssueKeywords(body = "   ", issueNumbers = setOf(7)),
+        )
+    }
 
     private data class SubmittedPrRequest(
         val baseRepoId: String,

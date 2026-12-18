@@ -147,6 +147,7 @@ val appModule =
                 owner = params.get(),
                 repo = params.get(),
                 initialHeadBranch = params.get(),
+                initialLinkedIssueNumber = params.getOrNull<Int>()?.takeIf { it > 0 },
             )
         }
     }
