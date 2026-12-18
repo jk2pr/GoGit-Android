@@ -1280,7 +1280,7 @@ private fun PullRequestDevelopmentCard(
 }
 
 @Composable
-private fun MetadataOptionRow(
+internal fun MetadataOptionRow(
     title: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -1323,7 +1323,7 @@ private fun MetadataOptionRow(
 }
 
 @Composable
-private fun UserSelectionChip(
+internal fun UserSelectionChip(
     login: String,
     avatarUrl: String,
 ) {
@@ -1375,7 +1375,7 @@ private fun TeamSelectionChip(slug: String) {
 }
 
 @Composable
-private fun CreatePrLabelPill(label: CreatePrLabelOption) {
+internal fun CreatePrLabelPill(label: CreatePrLabelOption) {
     val parsedColor =
         runCatching {
             Color("#${label.colorHex.removePrefix("#")}".toColorInt())
@@ -1717,7 +1717,7 @@ private fun ReviewerPickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AssigneePickerSheet(
+internal fun AssigneePickerSheet(
     sheetState: androidx.compose.material3.SheetState,
     users: List<CreatePrUserOption>,
     viewer: CreatePrUserOption?,
@@ -1875,7 +1875,7 @@ private fun SelectableUserRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LabelPickerSheet(
+internal fun LabelPickerSheet(
     sheetState: androidx.compose.material3.SheetState,
     labels: List<CreatePrLabelOption>,
     selectedLabelIds: Set<String>,
@@ -2013,7 +2013,7 @@ private fun LabelPickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MilestonePickerSheet(
+internal fun MilestonePickerSheet(
     sheetState: androidx.compose.material3.SheetState,
     milestones: List<CreatePrMilestoneOption>,
     selectedMilestoneId: String?,
@@ -2317,7 +2317,7 @@ private fun ClosingIssuePickerSheet(
 }
 
 @Composable
-private fun SheetHeaderRow(
+internal fun SheetHeaderRow(
     title: String,
     onDone: () -> Unit,
 ) {

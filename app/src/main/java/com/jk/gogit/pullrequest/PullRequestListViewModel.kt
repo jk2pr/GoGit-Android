@@ -21,6 +21,9 @@ class PullRequestListViewModel(
         MutableStateFlow<UiState<List<PullRequestListItemUiModel>>>(UiState.Loading)
     val listStateFlow = _listStateFlow.asStateFlow()
 
+    private val _hasIssuesEnabledFlow = MutableStateFlow(true)
+    val hasIssuesEnabledFlow = _hasIssuesEnabledFlow.asStateFlow()
+
     private val _isRefreshingFlow = MutableStateFlow(false)
     val isRefreshingFlow = _isRefreshingFlow.asStateFlow()
 
@@ -36,14 +39,15 @@ class PullRequestListViewModel(
             _listStateFlow.value = UiState.Loading
             runCatching {
                 withContext(dispatchers.io) {
-                    dataSource.fetchItems(
+                    dataSource.fetchItemsWithMetadata(
                         owner = owner,
                         repo = repo,
                         isPullRequest = isPullRequest,
                     )
                 }
-            }.onSuccess { items ->
-                _listStateFlow.value = UiState.Content(items)
+            }.onSuccess { result ->
+                _hasIssuesEnabledFlow.value = result.hasIssuesEnabled
+                _listStateFlow.value = UiState.Content(result.items)
             }.onFailure { error ->
                 _listStateFlow.value = UiState.Error(error.printifyMessage())
             }
@@ -61,14 +65,15 @@ class PullRequestListViewModel(
             _isRefreshingFlow.value = true
             runCatching {
                 withContext(dispatchers.io) {
-                    dataSource.fetchItems(
+                    dataSource.fetchItemsWithMetadata(
                         owner = owner,
                         repo = repo,
                         isPullRequest = isPullRequest,
                     )
                 }
-            }.onSuccess { items ->
-                _listStateFlow.value = UiState.Content(items)
+            }.onSuccess { result ->
+                _hasIssuesEnabledFlow.value = result.hasIssuesEnabled
+                _listStateFlow.value = UiState.Content(result.items)
             }.onFailure { error ->
                 _refreshErrorFlow.value = error.printifyMessage()
             }

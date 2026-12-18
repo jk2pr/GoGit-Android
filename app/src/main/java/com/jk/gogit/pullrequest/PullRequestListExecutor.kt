@@ -9,12 +9,23 @@ import com.jk.gogit.extensions.GitHubApiException
 import com.jk.gogit.extensions.formatRelativeTimestamp
 import javax.inject.Inject
 
+data class IssuePrListResult(
+    val items: List<PullRequestListItemUiModel>,
+    val hasIssuesEnabled: Boolean = true,
+)
+
 interface PullRequestListDataSource {
     suspend fun fetchItems(
         owner: String,
         repo: String,
         isPullRequest: Boolean,
     ): List<PullRequestListItemUiModel>
+
+    suspend fun fetchItemsWithMetadata(
+        owner: String,
+        repo: String,
+        isPullRequest: Boolean,
+    ): IssuePrListResult = IssuePrListResult(items = fetchItems(owner = owner, repo = repo, isPullRequest = isPullRequest))
 }
 
 class PullRequestListExecutor
@@ -26,11 +37,20 @@ class PullRequestListExecutor
             owner: String,
             repo: String,
             isPullRequest: Boolean,
-        ): List<PullRequestListItemUiModel> =
+        ): List<PullRequestListItemUiModel> = fetchItemsWithMetadata(owner = owner, repo = repo, isPullRequest = isPullRequest).items
+
+        override suspend fun fetchItemsWithMetadata(
+            owner: String,
+            repo: String,
+            isPullRequest: Boolean,
+        ): IssuePrListResult =
             if (isPullRequest) {
-                fetchPullRequests(owner = owner, repo = repo)
+                IssuePrListResult(
+                    items = fetchPullRequests(owner = owner, repo = repo),
+                    hasIssuesEnabled = true,
+                )
             } else {
-                fetchIssues(owner = owner, repo = repo)
+                fetchIssuesWithMetadata(owner = owner, repo = repo)
             }
 
         private suspend fun fetchPullRequests(
@@ -57,10 +77,10 @@ class PullRequestListExecutor
                 .orEmpty()
         }
 
-        private suspend fun fetchIssues(
+        private suspend fun fetchIssuesWithMetadata(
             owner: String,
             repo: String,
-        ): List<PullRequestListItemUiModel> {
+        ): IssuePrListResult {
             val response =
                 client
                     .query(GetRepoIssuesQuery(owner = owner, repo = repo))
@@ -76,21 +96,27 @@ class PullRequestListExecutor
                 throw IllegalStateException("Unable to fetch issues for $owner/$repo")
             }
 
-            return repository.issues.nodes
-                ?.mapNotNull { issue ->
-                    issue?.let {
-                        PullRequestListItemUiModel(
-                            number = it.number,
-                            title = it.title,
-                            body = it.body,
-                            state = it.state.toIssuePrState(),
-                            isPullRequest = false,
-                            createdAt = formatTimestamp(it.createdAt),
-                            authorLogin = it.author?.login.orEmpty(),
-                            commentsCount = it.comments.totalCount,
-                        )
-                    }
-                }.orEmpty()
+            val items =
+                repository.issues.nodes
+                    ?.mapNotNull { issue ->
+                        issue?.let {
+                            PullRequestListItemUiModel(
+                                number = it.number,
+                                title = it.title,
+                                body = it.body,
+                                state = it.state.toIssuePrState(),
+                                isPullRequest = false,
+                                createdAt = formatTimestamp(it.createdAt),
+                                authorLogin = it.author?.login.orEmpty(),
+                                commentsCount = it.comments.totalCount,
+                            )
+                        }
+                    }.orEmpty()
+
+            return IssuePrListResult(
+                items = items,
+                hasIssuesEnabled = repository.hasIssuesEnabled,
+            )
         }
 
         private fun IssueState.toIssuePrState(): IssuePrState =

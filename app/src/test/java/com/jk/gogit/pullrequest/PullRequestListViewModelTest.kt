@@ -295,8 +295,31 @@ class PullRequestListViewModelTest {
         assertTrue(item.isDraft)
     }
 
+    @Test
+    fun `hasIssuesEnabledFlow reflects metadata from fetchItemsWithMetadata`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakePullRequestListDataSource(
+                    responses = ArrayDeque(listOf(Result.success(emptyList()))),
+                    hasIssuesEnabled = false,
+                )
+
+            val viewModel =
+                PullRequestListViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "jk2pr",
+                    repo = "GoGit-Android",
+                    isPullRequest = false,
+                )
+            advanceUntilIdle()
+
+            assertFalse(viewModel.hasIssuesEnabledFlow.value)
+        }
+
     private class FakePullRequestListDataSource(
         private val responses: ArrayDeque<Result<List<PullRequestListItemUiModel>>>,
+        private val hasIssuesEnabled: Boolean = true,
     ) : PullRequestListDataSource {
         var fetchCount: Int = 0
 
@@ -308,5 +331,15 @@ class PullRequestListViewModelTest {
             fetchCount += 1
             return responses.removeFirst().getOrThrow()
         }
+
+        override suspend fun fetchItemsWithMetadata(
+            owner: String,
+            repo: String,
+            isPullRequest: Boolean,
+        ): IssuePrListResult =
+            IssuePrListResult(
+                items = fetchItems(owner = owner, repo = repo, isPullRequest = isPullRequest),
+                hasIssuesEnabled = hasIssuesEnabled,
+            )
     }
 }
