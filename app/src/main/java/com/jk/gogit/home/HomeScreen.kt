@@ -20,12 +20,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,12 +63,14 @@ import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.networkmodule.AuthManager
+import com.hoppers.networkmodule.LogoutReason
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
+import com.jk.gogit.components.SignOutConfirmationDialog
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.extensions.formatNumber
@@ -113,6 +120,20 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
     val resolvedAvatarUrl =
         loadedDashboard?.viewerAvatarUrl?.ifBlank { storedAvatarUrl } ?: storedAvatarUrl
 
+    var showAccountMenu by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        SignOutConfirmationDialog(
+            login = resolvedLogin,
+            onConfirm = {
+                showSignOutDialog = false
+                AuthManager.logout(LogoutReason.USER_REQUESTED)
+            },
+            onDismiss = { showSignOutDialog = false },
+        )
+    }
+
     Page(
         title = { Text(stringResource(id = R.string.app_name)) },
         showNavigationIcon = false,
@@ -136,33 +157,86 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
                             contentDescription = "Search",
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            if (resolvedLogin.isNotBlank()) {
-                                navController.navigate(AppRoute.UserProfile(login = resolvedLogin))
-                            }
-                        },
-                    ) {
-                        val imagePainter =
-                            rememberAsyncImagePainter(
-                                model =
-                                    ImageRequest
-                                        .Builder(LocalContext.current)
-                                        .data(resolvedAvatarUrl)
-                                        .placeholder(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
-                                        .error(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
-                                        .crossfade(enable = true)
-                                        .build(),
-                                contentScale = ContentScale.Crop,
+                    Box {
+                        IconButton(
+                            onClick = { showAccountMenu = true },
+                        ) {
+                            val imagePainter =
+                                rememberAsyncImagePainter(
+                                    model =
+                                        ImageRequest
+                                            .Builder(LocalContext.current)
+                                            .data(resolvedAvatarUrl)
+                                            .placeholder(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                            .error(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                            .crossfade(enable = true)
+                                            .build(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            Image(
+                                contentDescription = "Account menu",
+                                modifier =
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .size(26.dp),
+                                painter = imagePainter,
                             )
-                        Image(
-                            contentDescription = "Profile Image",
-                            modifier =
-                                Modifier
-                                    .clip(CircleShape)
-                                    .size(26.dp),
-                            painter = imagePainter,
-                        )
+                        }
+                        DropdownMenu(
+                            expanded = showAccountMenu,
+                            onDismissRequest = { showAccountMenu = false },
+                        ) {
+                            if (resolvedLogin.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "Your profile",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Text(
+                                                text = "@$resolvedLogin",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Person,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        showAccountMenu = false
+                                        navController.navigate(
+                                            AppRoute.UserProfile(login = resolvedLogin),
+                                        )
+                                    },
+                                )
+                                HorizontalDivider()
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Sign out",
+                                        color = MaterialTheme.primerColors.fgClosed,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.primerColors.fgClosed,
+                                    )
+                                },
+                                onClick = {
+                                    showAccountMenu = false
+                                    showSignOutDialog = true
+                                },
+                            )
+                        }
                     }
                 },
             ),

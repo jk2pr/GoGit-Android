@@ -4,10 +4,13 @@ import android.util.Log
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.okHttpClient
 import com.hoppers.networkmodule.AuthManager
+import com.hoppers.networkmodule.LogoutReason
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.authProvider
+import io.ktor.client.plugins.auth.providers.BearerAuthProvider
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -56,7 +59,11 @@ class AuthorizationInterceptor : Interceptor {
         if (!token.isNullOrBlank()) {
             requestBuilder.addHeader("Authorization", "Bearer $token")
         }
-        return chain.proceed(requestBuilder.build())
+        val response = chain.proceed(requestBuilder.build())
+        if (response.code == 401 && !token.isNullOrBlank()) {
+            AuthManager.logout(LogoutReason.SESSION_EXPIRED)
+        }
+        return response
     }
 
 }
@@ -108,10 +115,17 @@ val ktorHttpClient = HttpClient(Android) {
     install(ResponseObserver) {
         onResponse { response ->
             Log.d("HTTP status:", "${response.status.value}")
+            if (response.status.value == 401 && !AuthManager.getAccessToken().isNullOrBlank()) {
+                AuthManager.logout(LogoutReason.SESSION_EXPIRED)
+            }
         }
     }
 
     install(DefaultRequest) {
         header(HttpHeaders.ContentType, ContentType.Application.Json)
     }
+}
+
+fun clearCachedAuthTokens() {
+    ktorHttpClient.authProvider<BearerAuthProvider>()?.clearToken()
 }
