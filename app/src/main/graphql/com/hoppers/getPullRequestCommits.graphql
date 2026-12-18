@@ -1,0 +1,46 @@
+query getPullRequestCommits(
+    $owner: String!
+    $repoName: String!
+    $number: Int!
+    $first: Int = 50
+    $after: String
+) {
+    repository(owner: $owner, name: $repoName) {
+        pullRequest(number: $number) {
+            commits(first: $first, after: $after) {
+                totalCount
+                pageInfo {
+                    hasNextPage
+                    endCursor
+                }
+                nodes {
+                    commit {
+                        oid
+                        abbreviatedOid
+                        messageHeadline
+                        messageBody
+                        authoredDate
+                        committedDate
+                        additions
+                        deletions
+                        changedFilesIfAvailable
+                        author {
+                            name
+                            avatarUrl
+                            user {
+                                login
+                                avatarUrl
+                            }
+                        }
+                        signature {
+                            isValid
+                        }
+                        statusCheckRollup {
+                            state
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

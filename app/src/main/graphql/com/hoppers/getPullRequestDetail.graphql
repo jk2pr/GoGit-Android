@@ -49,6 +49,7 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                 }
             }
             commits(last: 1) {
+                totalCount
                 nodes {
                     commit {
                         statusCheckRollup {

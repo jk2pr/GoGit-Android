@@ -7,6 +7,7 @@ import com.hoppers.AddPullRequestReviewMutation
 import com.hoppers.CloseIssueMutation
 import com.hoppers.ClosePullRequestMutation
 import com.hoppers.GetIssueDetailQuery
+import com.hoppers.GetPullRequestCommitsQuery
 import com.hoppers.GetPullRequestDetailQuery
 import com.hoppers.MergePullRequestMutation
 import com.hoppers.ReopenIssueMutation
@@ -23,8 +24,10 @@ import com.hoppers.type.PullRequestState
 import com.hoppers.type.RepositoryPermission
 import com.hoppers.type.StatusState
 import com.jk.gogit.extensions.GitHubApiException
+import com.jk.gogit.extensions.formatDateGroupHeader
 import com.jk.gogit.extensions.formatRelativeTimestamp
 import com.jk.gogit.extensions.parseIsoTimestampMillis
+import com.jk.gogit.extensions.toDate
 import javax.inject.Inject
 
 interface IssuePrDetailDataSource {
@@ -56,6 +59,14 @@ interface IssuePrDetailDataSource {
         event: PrReviewEvent,
         body: String,
     ): PrReviewItem
+
+    suspend fun fetchPullRequestCommits(
+        owner: String,
+        repo: String,
+        number: Int,
+        after: String? = null,
+        first: Int = 50,
+    ): PrCommitsPage
 }
 
 class IssuePrDetailExecutor
@@ -194,6 +205,7 @@ class IssuePrDetailExecutor
                 additions = pr.additions,
                 deletions = pr.deletions,
                 changedFiles = pr.changedFiles,
+                commitsCount = pr.commits.totalCount,
                 mergedByLogin = pr.mergedBy?.login,
                 mergedAt = pr.mergedAt?.let { formatTimestamp(it) },
                 isDraft = pr.isDraft,
@@ -244,6 +256,36 @@ class IssuePrDetailExecutor
                         }.orEmpty(),
                 reviews = pr.toLatestReviews(),
             )
+        }
+
+        override suspend fun fetchPullRequestCommits(
+            owner: String,
+            repo: String,
+            number: Int,
+            after: String?,
+            first: Int,
+        ): PrCommitsPage {
+            val response =
+                client
+                    .query(
+                        GetPullRequestCommitsQuery(
+                            owner = owner,
+                            repoName = repo,
+                            number = number,
+                            first = Optional.present(first),
+                            after = Optional.presentIfNotNull(after),
+                        ),
+                    ).execute()
+            response.exception?.let { throw it }
+
+            val pr =
+                response.data?.repository?.pullRequest
+                    ?: throw GitHubApiException(
+                        response.errors?.firstOrNull()?.message
+                            ?: "Pull request #$number not found in $owner/$repo",
+                    )
+
+            return pr.commits.toPrCommitsPage()
         }
 
         override suspend fun addComment(
@@ -774,3 +816,71 @@ private fun StatusState.toPrCheckStatus(): PrCheckStatus =
 
         else -> PrCheckStatus.NEUTRAL
     }
+
+internal fun GetPullRequestCommitsQuery.Commits.toPrCommitsPage(): PrCommitsPage {
+    val items =
+        nodes
+            ?.mapNotNull { node ->
+                node?.commit?.let { commit ->
+                    val rawTimestamp =
+                        commit.committedDate
+                            .toString()
+                            .ifBlank { commit.authoredDate.toString() }
+                    val sha = commit.oid.toString().trim()
+                    val shortSha = commit.abbreviatedOid.trim().ifBlank { sha.take(7) }
+                    val user = commit.author?.user
+                    val authorLogin = user?.login.orEmpty()
+                    val authorDisplayName =
+                        commit.author
+                            ?.name
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: authorLogin.ifBlank { "unknown" }
+                    val authorAvatarUrl =
+                        (user?.avatarUrl ?: commit.author?.avatarUrl)
+                            ?.toString()
+                            .orEmpty()
+
+                    PrCommitItem(
+                        oid = sha,
+                        shortSha = shortSha,
+                        headline = commit.messageHeadline.trim(),
+                        body = commit.messageBody.trim(),
+                        authorLogin = authorLogin,
+                        authorDisplayName = authorDisplayName,
+                        authorAvatarUrl = authorAvatarUrl,
+                        dateHeader =
+                            runCatching { rawTimestamp.toDate().formatDateGroupHeader() }
+                                .getOrDefault(rawTimestamp),
+                        committedAt = rawTimestamp.formatRelativeTimestamp(),
+                        committedAtMillis = parseIsoTimestampMillis(rawTimestamp),
+                        additions = commit.additions,
+                        deletions = commit.deletions,
+                        changedFiles = commit.changedFilesIfAvailable,
+                        isVerified = commit.signature?.isValid == true,
+                        checkStatus =
+                            commit.statusCheckRollup?.state?.let { state ->
+                                when (state) {
+                                    StatusState.SUCCESS -> PrCheckStatus.PASSED
+                                    StatusState.PENDING,
+                                    StatusState.EXPECTED,
+                                    -> PrCheckStatus.PENDING
+
+                                    StatusState.FAILURE,
+                                    StatusState.ERROR,
+                                    -> PrCheckStatus.FAILED
+
+                                    else -> null
+                                }
+                            },
+                    )
+                }
+            }.orEmpty()
+
+    return PrCommitsPage(
+        totalCount = totalCount,
+        commits = items,
+        hasNextPage = pageInfo.hasNextPage,
+        endCursor = pageInfo.endCursor,
+    )
+}
