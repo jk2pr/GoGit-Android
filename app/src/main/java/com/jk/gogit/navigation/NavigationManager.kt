@@ -17,6 +17,7 @@ import com.jk.gogit.login.screen.LoginScreen
 import com.jk.gogit.organisation.OrgListScreen
 import com.jk.gogit.orgdetails.OrgDetailsScreen
 import com.jk.gogit.profile.UserProfileScreen
+import com.jk.gogit.pullrequest.CreateIssueScreen
 import com.jk.gogit.pullrequest.CreatePullRequestScreen
 import com.jk.gogit.pullrequest.IssuePrDetailScreen
 import com.jk.gogit.pullrequest.PrChangedFilesScreen
@@ -183,6 +184,19 @@ fun Start() {
                 initialHeadBranch = route.initialHeadBranch,
                 initialLinkedIssueNumber = route.initialLinkedIssueNumber,
                 onPullRequestCreated = {
+                    navController
+                        .parentBackStackEntry(backStackEntry)
+                        ?.savedStateHandle
+                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                },
+            )
+        }
+        composable<AppRoute.CreateIssue> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppRoute.CreateIssue>()
+            CreateIssueScreen(
+                owner = route.owner,
+                repoName = route.repoName,
+                onIssueCreated = {
                     navController
                         .parentBackStackEntry(backStackEntry)
                         ?.savedStateHandle

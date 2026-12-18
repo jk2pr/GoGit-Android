@@ -79,6 +79,7 @@ fun PullRequestListScreen(
         )
 
     val listState by viewModel.listStateFlow.collectAsState()
+    val hasIssuesEnabled by viewModel.hasIssuesEnabledFlow.collectAsState()
     val isRefreshing by viewModel.isRefreshingFlow.collectAsState()
     val refreshError by viewModel.refreshErrorFlow.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
@@ -125,22 +126,29 @@ fun PullRequestListScreen(
         },
         menuItems =
             buildList {
-                if (isPullRequest && owner.isNotBlank() && repoName.isNotBlank()) {
+                if (owner.isNotBlank() && repoName.isNotBlank() && (isPullRequest || hasIssuesEnabled)) {
                     add(
                         DropdownMenuItemContent {
                             IconButton(
                                 onClick = {
                                     navController.navigate(
-                                        AppRoute.CreatePullRequest(
-                                            owner = owner,
-                                            repoName = repoName,
-                                        ),
+                                        if (isPullRequest) {
+                                            AppRoute.CreatePullRequest(
+                                                owner = owner,
+                                                repoName = repoName,
+                                            )
+                                        } else {
+                                            AppRoute.CreateIssue(
+                                                owner = owner,
+                                                repoName = repoName,
+                                            )
+                                        },
                                     )
                                 },
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
-                                    contentDescription = "New pull request",
+                                    contentDescription = if (isPullRequest) "New pull request" else "New issue",
                                 )
                             }
                         },
@@ -229,24 +237,35 @@ fun PullRequestListScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 val emptyLabel =
-                                    when (selectedFilter) {
-                                        IssuePrStateFilter.ALL -> "No $titleLabel found"
-                                        IssuePrStateFilter.OPEN -> "No open ${titleLabel.lowercase()} found"
-                                        IssuePrStateFilter.CLOSED -> "No closed ${titleLabel.lowercase()} found"
+                                    if (!isPullRequest && !hasIssuesEnabled) {
+                                        "Issues are disabled for this repository"
+                                    } else {
+                                        when (selectedFilter) {
+                                            IssuePrStateFilter.ALL -> "No $titleLabel found"
+                                            IssuePrStateFilter.OPEN -> "No open ${titleLabel.lowercase()} found"
+                                            IssuePrStateFilter.CLOSED -> "No closed ${titleLabel.lowercase()} found"
+                                        }
                                     }
                                 Text(emptyLabel)
                                 if (selectedFilter == IssuePrStateFilter.ALL &&
-                                    isPullRequest &&
                                     owner.isNotBlank() &&
-                                    repoName.isNotBlank()
+                                    repoName.isNotBlank() &&
+                                    (isPullRequest || hasIssuesEnabled)
                                 ) {
                                     FilledTonalButton(
                                         onClick = {
                                             navController.navigate(
-                                                AppRoute.CreatePullRequest(
-                                                    owner = owner,
-                                                    repoName = repoName,
-                                                ),
+                                                if (isPullRequest) {
+                                                    AppRoute.CreatePullRequest(
+                                                        owner = owner,
+                                                        repoName = repoName,
+                                                    )
+                                                } else {
+                                                    AppRoute.CreateIssue(
+                                                        owner = owner,
+                                                        repoName = repoName,
+                                                    )
+                                                },
                                             )
                                         },
                                     ) {
@@ -256,7 +275,7 @@ fun PullRequestListScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("New pull request")
+                                        Text(if (isPullRequest) "New pull request" else "New issue")
                                     }
                                 }
                             }

@@ -1,0 +1,59 @@
+query getCreateIssueContext($owner: String!, $repo: String!) {
+    viewer {
+        id
+        login
+        name
+        avatarUrl
+    }
+    repository(owner: $owner, name: $repo) {
+        id
+        name
+        nameWithOwner
+        hasIssuesEnabled
+        viewerPermission
+        defaultBranchRef {
+            name
+        }
+        issueTemplates {
+            filename
+            name
+            about
+            title
+            body
+            labels(first: 20, orderBy: { field: NAME, direction: ASC }) {
+                nodes {
+                    id
+                }
+            }
+            assignees(first: 10) {
+                nodes {
+                    id
+                }
+            }
+        }
+        assignableUsers(first: 100) {
+            nodes {
+                id
+                login
+                name
+                avatarUrl
+            }
+        }
+        labels(first: 100, orderBy: { field: NAME, direction: ASC }) {
+            nodes {
+                id
+                name
+                color
+                description
+            }
+        }
+        milestones(first: 50, states: [OPEN], orderBy: { field: DUE_DATE, direction: ASC }) {
+            nodes {
+                id
+                number
+                title
+                dueOn
+            }
+        }
+    }
+}
