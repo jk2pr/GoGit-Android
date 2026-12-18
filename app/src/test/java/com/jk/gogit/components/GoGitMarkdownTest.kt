@@ -204,4 +204,64 @@ class GoGitMarkdownTest {
         assertTrue(darkResult.markdown.contains("![DarkLogo](https://example.com/logo-dark.png)"))
         assertTrue(darkResult.markdown.contains("[![DarkBadge](https://example.com/badge-dark.svg)](https://example.com/dark)"))
     }
+
+    @Test
+    fun `preprocessGitHubMarkdown linkifies issue and cross-repo references outside code and existing links`() {
+        val raw =
+            """
+            Fixes #46 and relates to (#12) or octocat/hello-world#7.
+            Do not touch `#99`, [already linked #15](https://example.com), or https://example.com/page#20.
+            ```kotlin
+            val ref = "#88"
+            ```
+            """.trimIndent()
+
+        val processed =
+            preprocessGitHubMarkdown(
+                raw = raw,
+                owner = "jk2pr",
+                repo = "GoGit-Android",
+                linkifyIssueReferences = true,
+            )
+
+        assertTrue(processed.markdown.contains("[#46](gogit://issue-or-pr/jk2pr/GoGit-Android/46)"))
+        assertTrue(processed.markdown.contains("([#12](gogit://issue-or-pr/jk2pr/GoGit-Android/12))"))
+        assertTrue(processed.markdown.contains("[octocat/hello-world#7](gogit://issue-or-pr/octocat/hello-world/7)"))
+        assertTrue(processed.markdown.contains("`#99`"))
+        assertTrue(processed.markdown.contains("[already linked #15](https://example.com)"))
+        assertTrue(processed.markdown.contains("https://example.com/page#20"))
+        assertTrue(processed.markdown.contains("val ref = \"#88\""))
+    }
+
+    @Test
+    fun `parseGitHubIssuePrLink parses internal gogit scheme and GitHub issue or pull URLs`() {
+        assertEquals(
+            GitHubIssuePrLinkTarget(
+                owner = "jk2pr",
+                repo = "GoGit-Android",
+                number = 46,
+                isPullRequestHint = null,
+            ),
+            parseGitHubIssuePrLink("gogit://issue-or-pr/jk2pr/GoGit-Android/46"),
+        )
+        assertEquals(
+            GitHubIssuePrLinkTarget(
+                owner = "jk2pr",
+                repo = "GoGit-Android",
+                number = 47,
+                isPullRequestHint = true,
+            ),
+            parseGitHubIssuePrLink("https://github.com/jk2pr/GoGit-Android/pull/47/files"),
+        )
+        assertEquals(
+            GitHubIssuePrLinkTarget(
+                owner = "jk2pr",
+                repo = "GoGit-Android",
+                number = 12,
+                isPullRequestHint = false,
+            ),
+            parseGitHubIssuePrLink("https://github.com/jk2pr/GoGit-Android/issues/12#issuecomment-123"),
+        )
+        assertNull(parseGitHubIssuePrLink("https://github.com/jk2pr/GoGit-Android/commits/master"))
+    }
 }

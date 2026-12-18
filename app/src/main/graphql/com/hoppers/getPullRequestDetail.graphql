@@ -148,6 +148,56 @@ query getPullRequestDetail($owner: String!, $repoName: String!, $number: Int!) {
                     }
                 }
             }
+            closingIssuesReferences(first: 20) {
+                nodes {
+                    number
+                    title
+                    state
+                    repository {
+                        name
+                        owner {
+                            login
+                        }
+                    }
+                }
+            }
+            timelineItems(
+                last: 30
+                itemTypes: [CROSS_REFERENCED_EVENT]
+            ) {
+                nodes {
+                    __typename
+                    ... on CrossReferencedEvent {
+                        isCrossRepository
+                        source {
+                            __typename
+                            ... on Issue {
+                                number
+                                title
+                                issueState: state
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                            ... on PullRequest {
+                                number
+                                title
+                                prState: state
+                                isDraft
+                                repository {
+                                    name
+                                    owner {
+                                        login
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

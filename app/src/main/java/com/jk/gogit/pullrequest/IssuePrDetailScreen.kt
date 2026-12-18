@@ -89,11 +89,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
+import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.DropdownMenuItemContent
+import com.jk.gogit.components.GitHubIssuePrLinkTarget
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
@@ -101,6 +103,7 @@ import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.ui.theme.GoGitTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -112,9 +115,11 @@ fun IssuePrDetailScreen(
     repo: String = "",
     number: Int = 0,
     isPullRequest: Boolean = false,
+    currentBackStackEntry: NavBackStackEntry? = null,
     onNeedsParentRefresh: () -> Unit = {},
 ) {
     val navController = LocalNavController.current
+    val currentSavedState = currentBackStackEntry?.savedStateHandle
 
     val viewModel =
         koinViewModel<IssuePrDetailViewModel>(
@@ -124,20 +129,39 @@ fun IssuePrDetailScreen(
     val detailState by viewModel.detailStateFlow.collectAsState()
     val actionState by viewModel.actionStateFlow.collectAsState()
     val mutationCount by viewModel.mutationCountFlow.collectAsState()
+    val createdBranch by viewModel.createdBranchFlow.collectAsState()
     val commitsState by viewModel.commitsStateFlow.collectAsState()
     val commitsPaginationError by viewModel.commitsPaginationErrorFlow.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
+    val needsRefresh by (
+        needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
+    )
+
     var selectedTab by rememberSaveable { mutableStateOf(PrDetailTab.CONVERSATION) }
     var commentDraft by rememberSaveable { mutableStateOf("") }
     var wasSubmittingComment by rememberSaveable { mutableStateOf(false) }
     var showReviewDialog by rememberSaveable { mutableStateOf(false) }
     var wasSubmittingReview by rememberSaveable { mutableStateOf(false) }
+    var showCreateBranchDialog by rememberSaveable { mutableStateOf(false) }
+    val effectiveIsPullRequest =
+        (detailState as? UiState.Content<*>)
+            ?.let { (it.data as? IssuePrDetailUiModel)?.isPullRequest }
+            ?: isPullRequest
 
-    LaunchedEffect(selectedTab, isPullRequest) {
-        if (isPullRequest && selectedTab == PrDetailTab.COMMITS) {
+    LaunchedEffect(needsRefresh) {
+        if (needsRefresh) {
+            currentSavedState?.set(NavigationArgs.NEEDS_REFRESH, false)
+            onNeedsParentRefresh()
+            viewModel.loadDetail()
+        }
+    }
+
+    LaunchedEffect(selectedTab, effectiveIsPullRequest) {
+        if (effectiveIsPullRequest && selectedTab == PrDetailTab.COMMITS) {
             viewModel.ensureCommitsLoaded()
         }
     }
@@ -152,6 +176,13 @@ fun IssuePrDetailScreen(
         if (mutationCount > 0) {
             onNeedsParentRefresh()
         }
+    }
+
+    LaunchedEffect(createdBranch) {
+        val branch = createdBranch ?: return@LaunchedEffect
+        showCreateBranchDialog = false
+        viewModel.consumeCreatedBranch()
+        snackbarHostState.showSnackbar("Created linked branch ${branch.name}")
     }
 
     LaunchedEffect(actionState) {
@@ -184,11 +215,12 @@ fun IssuePrDetailScreen(
 
             is IssuePrActionState.TogglingState,
             is IssuePrActionState.Merging,
+            is IssuePrActionState.CreatingLinkedBranch,
             -> Unit
         }
     }
 
-    val typeLabel = if (isPullRequest) "Pull Request" else "Issue"
+    val typeLabel = if (effectiveIsPullRequest) "Pull Request" else "Issue"
 
     Page(
         title = {
@@ -214,7 +246,7 @@ fun IssuePrDetailScreen(
                 DropdownMenuItemContent {
                     IconButton(
                         onClick = {
-                            if (isPullRequest && selectedTab == PrDetailTab.COMMITS) {
+                            if (effectiveIsPullRequest && selectedTab == PrDetailTab.COMMITS) {
                                 viewModel.loadCommits(forceRefresh = true)
                             } else {
                                 viewModel.loadDetail()
@@ -244,6 +276,8 @@ fun IssuePrDetailScreen(
                 val detail = result.data as IssuePrDetailUiModel
                 IssuePrDetailContent(
                     detail = detail,
+                    owner = owner,
+                    repo = repo,
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
                     commitsState = commitsState,
@@ -309,6 +343,46 @@ fun IssuePrDetailScreen(
                         )
                     },
                     onOpenReviewDialog = { showReviewDialog = true },
+                    onLinkedItemClick = { linkedItem ->
+                        navController.navigate(
+                            AppRoute.IssuePrDetail(
+                                owner = linkedItem.owner,
+                                repoName = linkedItem.repo,
+                                number = linkedItem.number,
+                                isPullRequest = linkedItem.isPullRequest,
+                            ),
+                        )
+                    },
+                    onLinkedBranchClick = { branch ->
+                        navController.navigate(
+                            AppRoute.CommitList(
+                                owner = owner,
+                                repoName = repo,
+                                branchName = branch.name,
+                            ),
+                        )
+                    },
+                    onIssuePrLinkClick = { target ->
+                        navController.navigate(
+                            AppRoute.IssuePrDetail(
+                                owner = target.owner,
+                                repoName = target.repo,
+                                number = target.number,
+                                isPullRequest = target.isPullRequestHint == true,
+                            ),
+                        )
+                    },
+                    onOpenCreateBranchDialog = { showCreateBranchDialog = true },
+                    onCreatePrFromIssue = { branchName ->
+                        navController.navigate(
+                            AppRoute.CreatePullRequest(
+                                owner = owner,
+                                repoName = repo,
+                                initialHeadBranch = branchName,
+                                initialLinkedIssueNumber = detail.number,
+                            ),
+                        )
+                    },
                 )
                 if (showReviewDialog) {
                     SubmitPullRequestReviewDialog(
@@ -322,6 +396,22 @@ fun IssuePrDetailScreen(
                         },
                         onSubmit = { event, body ->
                             viewModel.submitReview(event = event, rawBody = body)
+                        },
+                    )
+                }
+                if (showCreateBranchDialog) {
+                    CreateLinkedBranchDialog(
+                        issueNumber = detail.number,
+                        issueTitle = detail.title,
+                        defaultBranchName = detail.defaultBranchName,
+                        isCreating = actionState is IssuePrActionState.CreatingLinkedBranch,
+                        onDismiss = {
+                            if (actionState !is IssuePrActionState.CreatingLinkedBranch) {
+                                showCreateBranchDialog = false
+                            }
+                        },
+                        onCreate = { branchName ->
+                            viewModel.createLinkedBranch(branchName)
                         },
                     )
                 }
@@ -350,6 +440,8 @@ private fun IssuePrDetailContent(
     onAuthorClick: (String) -> Unit,
     onChangedFilesClick: () -> Unit,
     onOpenReviewDialog: () -> Unit,
+    owner: String = "",
+    repo: String = "",
     selectedTab: PrDetailTab = PrDetailTab.CONVERSATION,
     onSelectTab: (PrDetailTab) -> Unit = {},
     commitsState: UiState<PrCommitsUiModel> = UiState.Loading,
@@ -357,12 +449,23 @@ private fun IssuePrDetailContent(
     onLoadMoreCommits: () -> Unit = {},
     onCommitClick: (PrCommitItem) -> Unit = {},
     onCopyCommitSha: (PrCommitItem) -> Unit = {},
+    onLinkedItemClick: (LinkedIssuePrItem) -> Unit = {},
+    onLinkedBranchClick: (LinkedBranchItem) -> Unit = {},
+    onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit = {},
+    onOpenCreateBranchDialog: () -> Unit = {},
+    onCreatePrFromIssue: (String) -> Unit = {},
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
     val isTogglingState = actionState is IssuePrActionState.TogglingState
     val isMerging = actionState is IssuePrActionState.Merging
     val isSubmittingReview = actionState is IssuePrActionState.SubmittingReview
-    val isBusy = isSubmittingComment || isTogglingState || isMerging || isSubmittingReview
+    val isCreatingLinkedBranch = actionState is IssuePrActionState.CreatingLinkedBranch
+    val isBusy =
+        isSubmittingComment ||
+            isTogglingState ||
+            isMerging ||
+            isSubmittingReview ||
+            isCreatingLinkedBranch
 
     Column(
         modifier =
@@ -446,6 +549,8 @@ private fun IssuePrDetailContent(
                 item(key = "header") {
                     IssuePrHeaderCard(
                         detail = detail,
+                        owner = owner,
+                        repo = repo,
                         isTogglingState = isTogglingState,
                         isMerging = isMerging,
                         isBusy = isBusy,
@@ -456,6 +561,11 @@ private fun IssuePrDetailContent(
                         onCommitsClick = { onSelectTab(PrDetailTab.COMMITS) },
                         onChangedFilesClick = onChangedFilesClick,
                         onOpenReviewDialog = onOpenReviewDialog,
+                        onLinkedItemClick = onLinkedItemClick,
+                        onLinkedBranchClick = onLinkedBranchClick,
+                        onIssuePrLinkClick = onIssuePrLinkClick,
+                        onOpenCreateBranchDialog = onOpenCreateBranchDialog,
+                        onCreatePrFromIssue = onCreatePrFromIssue,
                     )
                 }
 
@@ -486,7 +596,10 @@ private fun IssuePrDetailContent(
                     ) { comment ->
                         CommentCard(
                             comment = comment,
+                            owner = owner,
+                            repo = repo,
                             onAuthorClick = onAuthorClick,
+                            onIssuePrLinkClick = onIssuePrLinkClick,
                         )
                     }
                 }
@@ -507,6 +620,8 @@ private fun IssuePrDetailContent(
 @Composable
 private fun IssuePrHeaderCard(
     detail: IssuePrDetailUiModel,
+    owner: String,
+    repo: String,
     isTogglingState: Boolean,
     isMerging: Boolean,
     isBusy: Boolean,
@@ -517,6 +632,11 @@ private fun IssuePrHeaderCard(
     onCommitsClick: () -> Unit,
     onChangedFilesClick: () -> Unit,
     onOpenReviewDialog: () -> Unit,
+    onLinkedItemClick: (LinkedIssuePrItem) -> Unit,
+    onLinkedBranchClick: (LinkedBranchItem) -> Unit,
+    onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit,
+    onOpenCreateBranchDialog: () -> Unit,
+    onCreatePrFromIssue: (String) -> Unit,
 ) {
     val canToggle =
         (detail.state == IssuePrState.OPEN && detail.viewerCanClose) ||
@@ -613,7 +733,26 @@ private fun IssuePrHeaderCard(
             } else {
                 GoGitMarkdown(
                     markdown = detail.body,
+                    owner = owner,
+                    repo = repo,
+                    onIssuePrLinkClick = onIssuePrLinkClick,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            val showDevelopmentSection =
+                detail.linkedItems.isNotEmpty() ||
+                    detail.linkedBranches.isNotEmpty() ||
+                    (!detail.isPullRequest && detail.state == IssuePrState.OPEN)
+            if (showDevelopmentSection) {
+                HorizontalDivider()
+                DevelopmentLinksSection(
+                    detail = detail,
+                    isBusy = isBusy,
+                    onLinkedItemClick = onLinkedItemClick,
+                    onLinkedBranchClick = onLinkedBranchClick,
+                    onOpenCreateBranchDialog = onOpenCreateBranchDialog,
+                    onCreatePrFromIssue = onCreatePrFromIssue,
                 )
             }
 
@@ -621,9 +760,12 @@ private fun IssuePrHeaderCard(
                 HorizontalDivider()
                 PullRequestReviewsSection(
                     detail = detail,
+                    owner = owner,
+                    repo = repo,
                     isBusy = isBusy,
                     onAuthorClick = onAuthorClick,
                     onOpenReviewDialog = onOpenReviewDialog,
+                    onIssuePrLinkClick = onIssuePrLinkClick,
                 )
             }
 
@@ -1251,7 +1393,10 @@ private fun LabelPill(label: IssuePrLabel) {
 @Composable
 private fun CommentCard(
     comment: IssuePrComment,
+    owner: String,
+    repo: String,
     onAuthorClick: (String) -> Unit,
+    onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit,
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -1316,6 +1461,9 @@ private fun CommentCard(
             HorizontalDivider()
             GoGitMarkdown(
                 markdown = comment.body,
+                owner = owner,
+                repo = repo,
+                onIssuePrLinkClick = onIssuePrLinkClick,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1538,6 +1686,18 @@ private fun IssuePrDetailContentPreview() {
                                 submittedAt = "30 minutes ago",
                             ),
                         ),
+                    linkedItems =
+                        listOf(
+                            LinkedIssuePrItem(
+                                owner = "octocat",
+                                repo = "hello-world",
+                                number = 12,
+                                title = "Support clickable #number issue links in markdown",
+                                state = IssuePrState.OPEN,
+                                isPullRequest = false,
+                                relationship = LinkedItemRelationship.CLOSES,
+                            ),
+                        ),
                 ),
             actionState = IssuePrActionState.Idle,
             commentDraft = "",
@@ -1557,9 +1717,12 @@ private fun IssuePrDetailContentPreview() {
 @Composable
 private fun PullRequestReviewsSection(
     detail: IssuePrDetailUiModel,
+    owner: String,
+    repo: String,
     isBusy: Boolean,
     onAuthorClick: (String) -> Unit,
     onOpenReviewDialog: () -> Unit,
+    onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit,
     initialExpanded: Boolean = false,
 ) {
     val hasItems = detail.requestedReviewers.isNotEmpty() || detail.reviews.isNotEmpty()
@@ -1718,7 +1881,10 @@ private fun PullRequestReviewsSection(
                             }
                             PullRequestReviewRow(
                                 review = review,
+                                owner = owner,
+                                repo = repo,
                                 onAuthorClick = onAuthorClick,
+                                onIssuePrLinkClick = onIssuePrLinkClick,
                             )
                         }
                     }
@@ -1835,7 +2001,10 @@ private fun RequestedReviewerChip(
 @Composable
 private fun PullRequestReviewRow(
     review: PrReviewItem,
+    owner: String,
+    repo: String,
     onAuthorClick: (String) -> Unit,
+    onIssuePrLinkClick: (GitHubIssuePrLinkTarget) -> Unit,
 ) {
     val stateColor =
         when (review.state) {
@@ -1901,10 +2070,388 @@ private fun PullRequestReviewRow(
         if (review.body.isNotBlank()) {
             GoGitMarkdown(
                 markdown = review.body,
+                owner = owner,
+                repo = repo,
+                onIssuePrLinkClick = onIssuePrLinkClick,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
+}
+
+@Composable
+private fun DevelopmentLinksSection(
+    detail: IssuePrDetailUiModel,
+    isBusy: Boolean,
+    onLinkedItemClick: (LinkedIssuePrItem) -> Unit,
+    onLinkedBranchClick: (LinkedBranchItem) -> Unit,
+    onOpenCreateBranchDialog: () -> Unit,
+    onCreatePrFromIssue: (String) -> Unit,
+) {
+    val totalCount = detail.linkedItems.size + detail.linkedBranches.size
+    val isOpenIssue = !detail.isPullRequest && detail.state == IssuePrState.OPEN
+    val sectionTitle =
+        when {
+            detail.isPullRequest && detail.linkedItems.any { it.relationship != LinkedItemRelationship.MENTIONED } ->
+                "Development"
+            !detail.isPullRequest -> "Development"
+            else -> "Referenced by"
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.baseline_link_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = sectionTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (totalCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = totalCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (isOpenIssue && detail.viewerCanCreateBranch) {
+                TextButton(
+                    onClick = onOpenCreateBranchDialog,
+                    enabled = !isBusy,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = "Create branch",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        if (totalCount == 0 && isOpenIssue) {
+            Text(
+                text = "No pull requests or branches linked yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (totalCount > 0) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                detail.linkedItems.forEach { item ->
+                    LinkedIssuePrRow(
+                        item = item,
+                        parentIsPullRequest = detail.isPullRequest,
+                        onClick = { onLinkedItemClick(item) },
+                    )
+                }
+                detail.linkedBranches.forEach { branch ->
+                    LinkedBranchRow(
+                        branch = branch,
+                        showCreatePrAction = isOpenIssue,
+                        isBusy = isBusy,
+                        onClick = { onLinkedBranchClick(branch) },
+                        onCreatePrClick = { onCreatePrFromIssue(branch.name) },
+                    )
+                }
+            }
+        }
+
+        if (isOpenIssue && detail.linkedBranches.isEmpty()) {
+            OutlinedButton(
+                onClick = { onCreatePrFromIssue("") },
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = "Open pull request for #${detail.number}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedIssuePrRow(
+    item: LinkedIssuePrItem,
+    parentIsPullRequest: Boolean,
+    onClick: () -> Unit,
+) {
+    val iconRes =
+        if (item.isPullRequest) {
+            when (item.state) {
+                IssuePrState.OPEN -> R.drawable.git_pull_request_merge
+                IssuePrState.MERGED -> R.drawable.git_pull_request_svgrepo_com
+                IssuePrState.CLOSED -> R.drawable.git_pull_request_closed_svgrepo_com
+            }
+        } else {
+            if (item.state == IssuePrState.OPEN) {
+                R.drawable.issue_opened_16
+            } else {
+                R.drawable.issue_closed_svgrepo_com
+            }
+        }
+
+    val iconTint =
+        when {
+            item.isPullRequest && item.isDraft -> MaterialTheme.colorScheme.onSurfaceVariant
+            item.isPullRequest && item.state == IssuePrState.OPEN -> GREEN_500
+            item.isPullRequest && item.state == IssuePrState.MERGED -> MAGENTA_500
+            item.isPullRequest -> Color(0xFFB3261E)
+            item.state == IssuePrState.OPEN -> GREEN_500
+            else -> MAGENTA_500
+        }
+
+    val relationLabel =
+        when (item.relationship) {
+            LinkedItemRelationship.CLOSED_BY -> if (parentIsPullRequest) "Closed" else "Closed by"
+            LinkedItemRelationship.CLOSES -> "Closes"
+            LinkedItemRelationship.CONNECTED -> "Linked"
+            LinkedItemRelationship.MENTIONED -> "Mentioned"
+        }
+
+    val relationColor =
+        when (item.relationship) {
+            LinkedItemRelationship.CLOSED_BY -> MAGENTA_500
+            LinkedItemRelationship.CLOSES,
+            LinkedItemRelationship.CONNECTED,
+            -> GREEN_500
+            LinkedItemRelationship.MENTIONED -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+
+    val refText =
+        if (item.isCrossRepository) {
+            "${item.owner}/${item.repo}#${item.number}"
+        } else {
+            "#${item.number}"
+        }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = item.state.name,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = refText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        color = relationColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(
+                            text = relationLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = relationColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (item.isDraft) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                text = "Draft",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Open $refText",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkedBranchRow(
+    branch: LinkedBranchItem,
+    showCreatePrAction: Boolean,
+    isBusy: Boolean,
+    onClick: () -> Unit,
+    onCreatePrClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.branch_svgrepo_com),
+                contentDescription = "Linked branch",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = branch.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Linked branch",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showCreatePrAction) {
+                TextButton(
+                    onClick = onCreatePrClick,
+                    enabled = !isBusy,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = "Create PR",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "View branch commits",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateLinkedBranchDialog(
+    issueNumber: Int,
+    issueTitle: String,
+    defaultBranchName: String,
+    isCreating: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var branchName by rememberSaveable(issueNumber, issueTitle) {
+        mutableStateOf(suggestLinkedBranchName(issueNumber = issueNumber, title = issueTitle))
+    }
+    val hasWhitespace = branchName.any { it.isWhitespace() }
+    val canSubmit = !isCreating && branchName.isNotBlank() && !hasWhitespace
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Create branch for #$issueNumber") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text =
+                        "Creates a branch from ${defaultBranchName.ifBlank { "default branch" }} " +
+                            "and links it to this issue.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = branchName,
+                    onValueChange = { branchName = it },
+                    label = { Text("Branch name") },
+                    singleLine = true,
+                    isError = hasWhitespace,
+                    supportingText =
+                        if (hasWhitespace) {
+                            { Text("Branch name cannot contain spaces.") }
+                        } else {
+                            null
+                        },
+                    enabled = !isCreating,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(branchName) },
+                enabled = canSubmit,
+            ) {
+                if (isCreating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(text = "Create branch")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isCreating,
+            ) {
+                Text(text = "Cancel")
+            }
+        },
+    )
 }
 
 @Composable
@@ -2072,9 +2619,12 @@ private fun PullRequestReviewsExpandedPreview() {
                                 ),
                             ),
                     ),
+                owner = "octocat",
+                repo = "hello-world",
                 isBusy = false,
                 onAuthorClick = {},
                 onOpenReviewDialog = {},
+                onIssuePrLinkClick = {},
                 initialExpanded = true,
             )
         }

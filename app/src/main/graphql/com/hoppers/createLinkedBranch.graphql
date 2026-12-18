@@ -1,0 +1,22 @@
+mutation createLinkedBranch(
+    $issueId: ID!,
+    $oid: GitObjectID!,
+    $name: String,
+    $repositoryId: ID
+) {
+    createLinkedBranch(
+        input: {
+            issueId: $issueId
+            oid: $oid
+            name: $name
+            repositoryId: $repositoryId
+        }
+    ) {
+        linkedBranch {
+            id
+            ref {
+                name
+            }
+        }
+    }
+}

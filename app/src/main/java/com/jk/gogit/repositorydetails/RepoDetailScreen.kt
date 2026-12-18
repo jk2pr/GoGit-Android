@@ -354,6 +354,16 @@ fun RepoDetail(
                     owner = repo.owner.login,
                     repo = repo.name,
                     branch = selectedBranch.ifBlank { defaultBranch },
+                    onIssuePrLinkClick = { target ->
+                        localNavController.navigate(
+                            AppRoute.IssuePrDetail(
+                                owner = target.owner,
+                                repoName = target.repo,
+                                number = target.number,
+                                isPullRequest = target.isPullRequestHint == true,
+                            ),
+                        )
+                    },
                 )
             }
         }

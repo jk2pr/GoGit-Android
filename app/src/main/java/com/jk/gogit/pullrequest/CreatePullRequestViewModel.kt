@@ -17,6 +17,7 @@ class CreatePullRequestViewModel(
     private val owner: String,
     private val repo: String,
     private val initialHeadBranch: String = "",
+    private val initialLinkedIssueNumber: Int? = null,
 ) : ViewModel() {
     private val _contextStateFlow =
         MutableStateFlow<UiState<CreatePrContextUiModel>>(UiState.Loading)
@@ -78,6 +79,8 @@ class CreatePullRequestViewModel(
                     } else {
                         _formStateFlow.value?.body.orEmpty()
                     }
+                val initialLinkedIssues =
+                    initialLinkedIssueNumber?.takeIf { it > 0 }?.let(::setOf) ?: emptySet()
 
                 _formStateFlow.value =
                     CreatePullRequestFormState(
@@ -87,6 +90,7 @@ class CreatePullRequestViewModel(
                         baseBranch = baseBranch,
                         headBranch = initialHead,
                         body = initialBody,
+                        selectedClosingIssueNumbers = initialLinkedIssues,
                     )
 
                 triggerComparison()
@@ -121,6 +125,7 @@ class CreatePullRequestViewModel(
                 selectedAssigneeIds = emptySet(),
                 selectedLabelIds = emptySet(),
                 selectedMilestoneId = null,
+                selectedClosingIssueNumbers = emptySet(),
             )
         triggerComparison()
     }
@@ -224,6 +229,18 @@ class CreatePullRequestViewModel(
         _formStateFlow.value = current.copy(selectedMilestoneId = milestoneId)
     }
 
+    fun toggleClosingIssue(issueNumber: Int) {
+        if (issueNumber <= 0) return
+        val current = _formStateFlow.value ?: return
+        val next =
+            if (issueNumber in current.selectedClosingIssueNumbers) {
+                current.selectedClosingIssueNumbers - issueNumber
+            } else {
+                current.selectedClosingIssueNumbers + issueNumber
+            }
+        _formStateFlow.value = current.copy(selectedClosingIssueNumbers = next)
+    }
+
     fun retryComparison() {
         triggerComparison()
     }
@@ -251,6 +268,11 @@ class CreatePullRequestViewModel(
             }
         val headRepoId = if (form.isCrossRepo) form.headRepo.id else null
         val canManage = form.baseRepo.canManageMetadata
+        val finalBody =
+            appendClosingIssueKeywords(
+                body = form.body,
+                issueNumbers = form.selectedClosingIssueNumbers,
+            )
 
         viewModelScope.launch(dispatchers.main) {
             _submitStateFlow.value = CreatePrSubmitState.Submitting
@@ -262,7 +284,7 @@ class CreatePullRequestViewModel(
                         headRefName = headRefName,
                         headRepoId = headRepoId,
                         title = trimmedTitle,
-                        body = form.body,
+                        body = finalBody,
                         isDraft = form.submitMode == CreatePrSubmitMode.DRAFT,
                         maintainerCanModify = if (form.isCrossRepo) form.maintainerCanModify else true,
                         reviewerUserIds = if (canManage) form.selectedReviewerUserIds.toList() else emptyList(),
@@ -373,5 +395,41 @@ class CreatePullRequestViewModel(
         if (updated != current) {
             _formStateFlow.value = updated
         }
+    }
+}
+
+private val CLOSING_ISSUE_KEYWORD_REGEX =
+    Regex(
+        """(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+)(?!\d)""",
+    )
+
+internal fun appendClosingIssueKeywords(
+    body: String,
+    issueNumbers: Set<Int>,
+): String {
+    val validIssues = issueNumbers.filter { it > 0 }
+    if (validIssues.isEmpty()) return body
+
+    val alreadyClosed =
+        CLOSING_ISSUE_KEYWORD_REGEX
+            .findAll(body)
+            .mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
+            .toSet()
+
+    val missingLines =
+        validIssues
+            .filter { it !in alreadyClosed }
+            .distinct()
+            .sorted()
+            .map { "Closes #$it" }
+
+    if (missingLines.isEmpty()) return body
+
+    val suffix = missingLines.joinToString("\n")
+    val trimmedBody = body.trimEnd()
+    return if (trimmedBody.isEmpty()) {
+        suffix
+    } else {
+        "$trimmedBody\n\n$suffix"
     }
 }

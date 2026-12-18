@@ -27,6 +27,9 @@ class IssuePrDetailViewModel(
     private val _mutationCountFlow = MutableStateFlow(0)
     val mutationCountFlow = _mutationCountFlow.asStateFlow()
 
+    private val _createdBranchFlow = MutableStateFlow<LinkedBranchItem?>(null)
+    val createdBranchFlow = _createdBranchFlow.asStateFlow()
+
     private val _commitsStateFlow = MutableStateFlow<UiState<PrCommitsUiModel>>(UiState.Loading)
     val commitsStateFlow = _commitsStateFlow.asStateFlow()
 
@@ -53,7 +56,7 @@ class IssuePrDetailViewModel(
                 }
             }.onSuccess { detail ->
                 _detailStateFlow.value = UiState.Content(detail)
-                if (isPullRequest && hasRequestedCommits) {
+                if (detail.isPullRequest && hasRequestedCommits) {
                     loadCommits(forceRefresh = true)
                 }
             }.onFailure { error ->
@@ -63,12 +66,18 @@ class IssuePrDetailViewModel(
     }
 
     fun ensureCommitsLoaded() {
-        if (!isPullRequest || hasRequestedCommits) return
+        val effectiveIsPr =
+            (_detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel>)?.data?.isPullRequest
+                ?: isPullRequest
+        if (!effectiveIsPr || hasRequestedCommits) return
         loadCommits(forceRefresh = true)
     }
 
     fun loadCommits(forceRefresh: Boolean = true) {
-        if (!isPullRequest) return
+        val effectiveIsPr =
+            (_detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel>)?.data?.isPullRequest
+                ?: isPullRequest
+        if (!effectiveIsPr) return
         if (!forceRefresh && _commitsStateFlow.value is UiState.Content<*>) return
         hasRequestedCommits = true
         viewModelScope.launch(dispatchers.main) {
@@ -343,6 +352,69 @@ class IssuePrDetailViewModel(
         }
     }
 
+    fun createLinkedBranch(rawBranchName: String) {
+        val branchName = rawBranchName.trim()
+        val currentContent = _detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel> ?: return
+        val currentDetail = currentContent.data
+
+        if (currentDetail.isPullRequest ||
+            currentDetail.state != IssuePrState.OPEN ||
+            !currentDetail.viewerCanCreateBranch ||
+            currentDetail.repositoryId.isBlank() ||
+            currentDetail.defaultBranchHeadOid.isBlank() ||
+            isActionInFlight()
+        ) {
+            return
+        }
+
+        if (branchName.isBlank()) {
+            _actionStateFlow.value = IssuePrActionState.Error("Branch name cannot be empty.")
+            return
+        }
+
+        if (branchName.any { it.isWhitespace() }) {
+            _actionStateFlow.value = IssuePrActionState.Error("Branch name cannot contain spaces.")
+            return
+        }
+
+        viewModelScope.launch(dispatchers.main) {
+            _actionStateFlow.value = IssuePrActionState.CreatingLinkedBranch
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.createLinkedBranch(
+                        issueId = currentDetail.id,
+                        repositoryId = currentDetail.repositoryId,
+                        oid = currentDetail.defaultBranchHeadOid,
+                        branchName = branchName,
+                    )
+                }
+            }.onSuccess { createdBranch ->
+                val latest =
+                    (_detailStateFlow.value as? UiState.Content<IssuePrDetailUiModel>)?.data
+                        ?: currentDetail
+                val updatedBranches =
+                    if (latest.linkedBranches.any { it.name == createdBranch.name }) {
+                        latest.linkedBranches
+                    } else {
+                        latest.linkedBranches + createdBranch
+                    }
+                _detailStateFlow.value =
+                    UiState.Content(
+                        latest.copy(linkedBranches = updatedBranches),
+                    )
+                _createdBranchFlow.value = createdBranch
+                _mutationCountFlow.value += 1
+                _actionStateFlow.value = IssuePrActionState.Idle
+            }.onFailure { error ->
+                _actionStateFlow.value = IssuePrActionState.Error(error.printifyMessage())
+            }
+        }
+    }
+
+    fun consumeCreatedBranch() {
+        _createdBranchFlow.value = null
+    }
+
     fun clearActionError() {
         if (_actionStateFlow.value is IssuePrActionState.Error) {
             _actionStateFlow.value = IssuePrActionState.Idle
@@ -353,5 +425,6 @@ class IssuePrDetailViewModel(
         _actionStateFlow.value is IssuePrActionState.SubmittingComment ||
             _actionStateFlow.value is IssuePrActionState.TogglingState ||
             _actionStateFlow.value is IssuePrActionState.Merging ||
-            _actionStateFlow.value is IssuePrActionState.SubmittingReview
+            _actionStateFlow.value is IssuePrActionState.SubmittingReview ||
+            _actionStateFlow.value is IssuePrActionState.CreatingLinkedBranch
 }

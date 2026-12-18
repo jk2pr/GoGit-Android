@@ -38,6 +38,13 @@ import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import kotlin.math.min
 
+data class GitHubIssuePrLinkTarget(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val isPullRequestHint: Boolean? = null,
+)
+
 @Composable
 fun GoGitMarkdown(
     markdown: String,
@@ -46,12 +53,14 @@ fun GoGitMarkdown(
     repo: String? = null,
     branch: String? = null,
     directoryPath: String? = null,
+    onIssuePrLinkClick: ((GitHubIssuePrLinkTarget) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val isDarkTheme = isSystemInDarkTheme()
+    val linkifyIssueRefs = onIssuePrLinkClick != null
 
     val processedMarkdown =
-        remember(markdown, owner, repo, branch, directoryPath, isDarkTheme) {
+        remember(markdown, owner, repo, branch, directoryPath, isDarkTheme, linkifyIssueRefs) {
             preprocessGitHubMarkdown(
                 raw = markdown,
                 owner = owner,
@@ -59,6 +68,7 @@ fun GoGitMarkdown(
                 branch = branch,
                 directoryPath = directoryPath,
                 isDarkTheme = isDarkTheme,
+                linkifyIssueReferences = linkifyIssueRefs,
             )
         }
 
@@ -74,9 +84,16 @@ fun GoGitMarkdown(
         }
 
     val safeUriHandler =
-        remember(context, owner, repo, branch, directoryPath) {
+        remember(context, owner, repo, branch, directoryPath, onIssuePrLinkClick) {
             object : UriHandler {
                 override fun openUri(uri: String) {
+                    if (onIssuePrLinkClick != null) {
+                        parseGitHubIssuePrLink(uri)?.let { target ->
+                            onIssuePrLinkClick(target)
+                            return
+                        }
+                    }
+
                     val targetUrl =
                         resolveGitHubLinkUrl(
                             rawUrl = uri,
@@ -315,6 +332,7 @@ internal fun preprocessGitHubMarkdown(
     branch: String? = null,
     directoryPath: String? = null,
     isDarkTheme: Boolean = false,
+    linkifyIssueReferences: Boolean = false,
 ): PreprocessedMarkdown {
     if (raw.isBlank()) return PreprocessedMarkdown(raw, emptyMap())
 
@@ -335,6 +353,7 @@ internal fun preprocessGitHubMarkdown(
                     branch = branch,
                     directoryPath = directoryPath,
                     isDarkTheme = isDarkTheme,
+                    linkifyIssueReferences = linkifyIssueReferences,
                     imageHints = imageHints,
                 ),
             )
@@ -391,9 +410,12 @@ private fun transformOutsideCodeSpans(
     branch: String?,
     directoryPath: String?,
     isDarkTheme: Boolean,
+    linkifyIssueReferences: Boolean,
     imageHints: MutableMap<String, HtmlImageHint>,
 ): String {
-    if (!text.contains('<') && !text.contains('&') && !text.contains("#gh-", ignoreCase = true)) {
+    val hasHtmlOrThemeTag = text.contains('<') || text.contains('&') || text.contains("#gh-", ignoreCase = true)
+    val shouldLinkifyRefs = linkifyIssueReferences && text.contains('#')
+    if (!hasHtmlOrThemeTag && !shouldLinkifyRefs) {
         return text
     }
 
@@ -413,13 +435,14 @@ private fun transformOutsideCodeSpans(
             if (closeIndex != -1) {
                 if (plainBuffer.isNotEmpty()) {
                     output.append(
-                        convertHtmlFragment(
+                        convertPlainFragment(
                             fragment = plainBuffer.toString(),
                             owner = owner,
                             repo = repo,
                             branch = branch,
                             directoryPath = directoryPath,
                             isDarkTheme = isDarkTheme,
+                            linkifyIssueReferences = linkifyIssueReferences,
                             imageHints = imageHints,
                         ),
                     )
@@ -436,19 +459,46 @@ private fun transformOutsideCodeSpans(
 
     if (plainBuffer.isNotEmpty()) {
         output.append(
-            convertHtmlFragment(
+            convertPlainFragment(
                 fragment = plainBuffer.toString(),
                 owner = owner,
                 repo = repo,
                 branch = branch,
                 directoryPath = directoryPath,
                 isDarkTheme = isDarkTheme,
+                linkifyIssueReferences = linkifyIssueReferences,
                 imageHints = imageHints,
             ),
         )
     }
 
     return output.toString()
+}
+
+private fun convertPlainFragment(
+    fragment: String,
+    owner: String?,
+    repo: String?,
+    branch: String?,
+    directoryPath: String?,
+    isDarkTheme: Boolean,
+    linkifyIssueReferences: Boolean,
+    imageHints: MutableMap<String, HtmlImageHint>,
+): String {
+    var out =
+        convertHtmlFragment(
+            fragment = fragment,
+            owner = owner,
+            repo = repo,
+            branch = branch,
+            directoryPath = directoryPath,
+            isDarkTheme = isDarkTheme,
+            imageHints = imageHints,
+        )
+    if (linkifyIssueReferences && out.contains('#')) {
+        out = linkifyGitHubIssueReferences(out, owner = owner, repo = repo)
+    }
+    return out
 }
 
 private fun shouldExcludeThemeImage(
@@ -790,4 +840,74 @@ private fun joinRepoPath(
         }
     }
     return segments.joinToString("/")
+}
+
+private const val GOGIT_ISSUE_OR_PR_SCHEME_PREFIX = "gogit://issue-or-pr/"
+
+private val ISSUE_REFERENCE_LINKIFY_REGEX =
+    Regex(
+        """!?\[[^\]]*]\([^)]*\)|<https?://[^>]+>|(?:^|(?<=[\s(\[,:;—–\-]))([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#([1-9]\d*)(?![A-Za-z0-9_])""",
+    )
+
+private val GITHUB_ISSUE_OR_PR_URL_REGEX =
+    Regex(
+        """^https?://(?:www\.)?github\.com/([^/]+)/([^/]+)/(issues|pull)/([1-9]\d*)(?:[/?#].*)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+internal fun linkifyGitHubIssueReferences(
+    input: String,
+    owner: String?,
+    repo: String?,
+): String {
+    if (!input.contains('#')) return input
+    return ISSUE_REFERENCE_LINKIFY_REGEX.replace(input) { match ->
+        val raw = match.value
+        if (raw.startsWith("[") || raw.startsWith("![") || raw.startsWith("<")) {
+            return@replace raw
+        }
+        val explicitRepo = match.groupValues[1]
+        val number = match.groupValues[2]
+        if (explicitRepo.isNotEmpty()) {
+            val parts = explicitRepo.split('/', limit = 2)
+            val targetOwner = parts[0]
+            val targetRepo = parts[1]
+            "[$explicitRepo#$number]($GOGIT_ISSUE_OR_PR_SCHEME_PREFIX$targetOwner/$targetRepo/$number)"
+        } else if (!owner.isNullOrBlank() && !repo.isNullOrBlank()) {
+            "[#$number]($GOGIT_ISSUE_OR_PR_SCHEME_PREFIX$owner/$repo/$number)"
+        } else {
+            raw
+        }
+    }
+}
+
+internal fun parseGitHubIssuePrLink(rawUrl: String): GitHubIssuePrLinkTarget? {
+    val trimmed = rawUrl.trim()
+    if (trimmed.startsWith(GOGIT_ISSUE_OR_PR_SCHEME_PREFIX)) {
+        val parts = trimmed.removePrefix(GOGIT_ISSUE_OR_PR_SCHEME_PREFIX).split('/')
+        if (parts.size == 3) {
+            val number = parts[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+            if (parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                return GitHubIssuePrLinkTarget(
+                    owner = parts[0],
+                    repo = parts[1],
+                    number = number,
+                    isPullRequestHint = null,
+                )
+            }
+        }
+        return null
+    }
+
+    val urlMatch = GITHUB_ISSUE_OR_PR_URL_REGEX.find(trimmed) ?: return null
+    val targetOwner = urlMatch.groupValues[1]
+    val targetRepo = urlMatch.groupValues[2]
+    val kind = urlMatch.groupValues[3].lowercase()
+    val number = urlMatch.groupValues[4].toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return GitHubIssuePrLinkTarget(
+        owner = targetOwner,
+        repo = targetRepo,
+        number = number,
+        isPullRequestHint = kind == "pull",
+    )
 }

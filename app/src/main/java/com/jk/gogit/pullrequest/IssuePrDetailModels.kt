@@ -106,6 +106,30 @@ data class IssuePrComment(
     val contextLabel: String? = null,
 )
 
+enum class LinkedItemRelationship {
+    CLOSED_BY,
+    CLOSES,
+    CONNECTED,
+    MENTIONED,
+}
+
+data class LinkedIssuePrItem(
+    val owner: String,
+    val repo: String,
+    val number: Int,
+    val title: String,
+    val state: IssuePrState,
+    val isPullRequest: Boolean,
+    val isDraft: Boolean = false,
+    val relationship: LinkedItemRelationship = LinkedItemRelationship.CONNECTED,
+    val isCrossRepository: Boolean = false,
+)
+
+data class LinkedBranchItem(
+    val id: String,
+    val name: String,
+)
+
 data class IssuePrDetailUiModel(
     val id: String,
     val number: Int,
@@ -137,6 +161,12 @@ data class IssuePrDetailUiModel(
     val reviewDecision: PrReviewDecision? = null,
     val requestedReviewers: List<PrRequestedReviewer> = emptyList(),
     val reviews: List<PrReviewItem> = emptyList(),
+    val linkedItems: List<LinkedIssuePrItem> = emptyList(),
+    val linkedBranches: List<LinkedBranchItem> = emptyList(),
+    val repositoryId: String = "",
+    val defaultBranchName: String = "",
+    val defaultBranchHeadOid: String = "",
+    val viewerCanCreateBranch: Boolean = false,
 )
 
 data class PrCommitItem(
@@ -214,7 +244,23 @@ sealed interface IssuePrActionState {
 
     data object SubmittingReview : IssuePrActionState
 
+    data object CreatingLinkedBranch : IssuePrActionState
+
     data class Error(
         val message: String,
     ) : IssuePrActionState
+}
+
+internal fun suggestLinkedBranchName(
+    issueNumber: Int,
+    title: String,
+): String {
+    val slug =
+        title
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(48)
+            .trimEnd('-')
+    return if (slug.isNotEmpty()) "$issueNumber-$slug" else "issue-$issueNumber"
 }
