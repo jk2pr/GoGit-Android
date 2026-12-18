@@ -4,6 +4,12 @@ import com.hoppers.networkmodule.network.apolloClient
 import com.hoppers.networkmodule.network.ktorHttpClient
 import com.jk.gogit.home.FeedExecutor
 import com.jk.gogit.home.FeedViewModel
+import com.jk.gogit.home.HomeDashboardDataSource
+import com.jk.gogit.home.HomeDashboardExecutor
+import com.jk.gogit.home.HomeDashboardViewModel
+import com.jk.gogit.home.MyWorkListDataSource
+import com.jk.gogit.home.MyWorkListExecutor
+import com.jk.gogit.home.MyWorkListViewModel
 import com.jk.gogit.login.AuthViewModel
 import com.jk.gogit.organisation.OrgExecutor
 import com.jk.gogit.organisation.OrgListViewModel
@@ -46,6 +52,8 @@ val appModule =
         single<DispatcherProvider> { DefaultDispatchers() }
         single<UserProfileExecutor> { UserProfileExecutor(get()) }
         single<FeedExecutor> { FeedExecutor(get()) }
+        single<HomeDashboardDataSource> { HomeDashboardExecutor(get()) }
+        single<MyWorkListDataSource> { MyWorkListExecutor(get()) }
         single<RepoExecutor> { RepoExecutor(get()) }
         single<RepoTreeExecutor> { RepoTreeExecutor(get()) }
         single<SearchExecutor> { SearchExecutor(get()) }
@@ -60,6 +68,15 @@ val appModule =
         single<CreatePullRequestDataSource> { CreatePullRequestExecutor(get()) }
         viewModel { _ -> AuthViewModel() }
         viewModel { params -> FeedViewModel(feedExecutor = get(), dispatchers = get(), login = params.get()) }
+        viewModel { _ -> HomeDashboardViewModel(dataSource = get(), dispatchers = get()) }
+        viewModel { params ->
+            MyWorkListViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                isPullRequest = params.get(),
+                initialFilterName = params.get(),
+            )
+        }
         viewModel { params -> UserProfileViewModel(userProfileExecutor = get(), dispatchers = get(), login = params.get()) }
         viewModel { params ->
             RepoListViewModel(

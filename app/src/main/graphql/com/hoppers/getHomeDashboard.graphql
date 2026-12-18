@@ -1,0 +1,119 @@
+fragment HomePrItem on PullRequest {
+    number
+    title
+    prState: state
+    isDraft
+    reviewDecision
+    updatedAt
+    createdAt
+    author {
+        login
+    }
+    repository {
+        name
+        nameWithOwner
+        owner {
+            login
+        }
+    }
+    totalCommentsCount
+    commits(last: 1) {
+        nodes {
+            commit {
+                statusCheckRollup {
+                    state
+                }
+            }
+        }
+    }
+}
+
+fragment HomeIssueItem on Issue {
+    number
+    title
+    issueState: state
+    updatedAt
+    createdAt
+    author {
+        login
+    }
+    repository {
+        name
+        nameWithOwner
+        owner {
+            login
+        }
+    }
+    comments {
+        totalCount
+    }
+}
+
+query getHomeDashboard(
+    $reviewRequestedQuery: String!
+    $myOpenPrsQuery: String!
+    $myInvolvedPrsQuery: String!
+    $myOpenIssuesQuery: String!
+) {
+    viewer {
+        login
+        avatarUrl
+        repositories {
+            totalCount
+        }
+        starredRepositories {
+            totalCount
+        }
+        recentRepositories: repositories(
+            first: 5
+            ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+            orderBy: { field: PUSHED_AT, direction: DESC }
+        ) {
+            nodes {
+                name
+                nameWithOwner
+                isPrivate
+                updatedAt
+                pushedAt
+                owner {
+                    login
+                }
+                primaryLanguage {
+                    name
+                    color
+                }
+                stargazerCount
+                pullRequests(states: [OPEN]) {
+                    totalCount
+                }
+            }
+        }
+    }
+    reviewRequested: search(query: $reviewRequestedQuery, type: ISSUE, first: 10) {
+        issueCount
+        nodes {
+            ... on PullRequest {
+                ...HomePrItem
+            }
+        }
+    }
+    myOpenPrs: search(query: $myOpenPrsQuery, type: ISSUE, first: 10) {
+        issueCount
+        nodes {
+            ... on PullRequest {
+                ...HomePrItem
+            }
+        }
+    }
+    myInvolvedPrs: search(query: $myInvolvedPrsQuery, type: ISSUE, first: 1) {
+        issueCount
+    }
+    myOpenIssues: search(query: $myOpenIssuesQuery, type: ISSUE, first: 10) {
+        issueCount
+        nodes {
+            ... on Issue {
+                ...HomeIssueItem
+            }
+        }
+    }
+}

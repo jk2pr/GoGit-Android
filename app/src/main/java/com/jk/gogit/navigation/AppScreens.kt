@@ -13,6 +13,15 @@ sealed interface AppRoute {
     data object Home : AppRoute
 
     @Serializable
+    data class MyWorkList(
+        val isPullRequest: Boolean,
+        val initialFilter: String = "",
+    ) : AppRoute
+
+    @Serializable
+    data object ActivityFeed : AppRoute
+
+    @Serializable
     data object Search : AppRoute
 
     @Serializable

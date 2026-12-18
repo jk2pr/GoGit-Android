@@ -1,64 +1,118 @@
 package com.jk.gogit.home
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.DropdownMenuItemContent
-import com.jk.gogit.components.HyperLinkText
+import com.jk.gogit.components.GoGitSnackbarVisuals
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalNavController
-import com.jk.gogit.home.model.Feed
+import com.jk.gogit.components.localproviders.LocalSnackBarHostState
+import com.jk.gogit.extensions.formatNumber
+import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.pullrequest.GREEN_500
+import com.jk.gogit.pullrequest.MAGENTA_500
+import com.jk.gogit.pullrequest.PrCheckStatus
+import com.jk.gogit.ui.theme.GoGitTheme
 import org.koin.androidx.compose.koinViewModel
-import org.koin.core.parameter.parametersOf
 
 @Composable
-fun HomeScreen() {
-    val login = AuthManager.getLogin()
-    val getAvatarUrl = AuthManager.getAvatarUrl()
-    val viewModel = koinViewModel<FeedViewModel>(parameters = { parametersOf(login) })
+fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
     val navController = LocalNavController.current
-    val onSearchClick: () -> Unit = { navController.navigate(AppRoute.Search) }
-    val onProfileClick: () -> Unit = {
-        navController.navigate(AppRoute.UserProfile(login = login.orEmpty()))
+    val snackbarHostState = LocalSnackBarHostState.current
+    val viewModel = koinViewModel<HomeDashboardViewModel>()
+
+    val storedLogin = AuthManager.getLogin().orEmpty()
+    val storedAvatarUrl = AuthManager.getAvatarUrl()
+
+    val dashboardState by viewModel.dashboardStateFlow.collectAsState()
+    val isRefreshing by viewModel.isRefreshingFlow.collectAsState()
+    val refreshError by viewModel.refreshErrorFlow.collectAsState()
+
+    val currentSavedState = currentBackStackEntry?.savedStateHandle
+    val needsRefreshFlow = currentSavedState?.getStateFlow(NavigationArgs.NEEDS_REFRESH, false)
+    val needsRefresh by (
+        needsRefreshFlow?.collectAsState() ?: remember { mutableStateOf(false) }
+    )
+
+    LaunchedEffect(needsRefresh) {
+        if (needsRefresh) {
+            currentSavedState?.set(NavigationArgs.NEEDS_REFRESH, false)
+            viewModel.refresh()
+        }
     }
+
+    LaunchedEffect(refreshError) {
+        val message = refreshError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(message))
+        viewModel.clearRefreshError()
+    }
+
+    val loadedDashboard =
+        (dashboardState as? UiState.Content<*>)?.data as? HomeDashboardUiModel
+    val resolvedLogin = loadedDashboard?.viewerLogin?.ifBlank { storedLogin } ?: storedLogin
+    val resolvedAvatarUrl =
+        loadedDashboard?.viewerAvatarUrl?.ifBlank { storedAvatarUrl } ?: storedAvatarUrl
 
     Page(
         title = { Text(stringResource(id = R.string.app_name)) },
@@ -66,178 +120,832 @@ fun HomeScreen() {
         menuItems =
             listOf(
                 DropdownMenuItemContent {
-                    IconButton(onClick = onSearchClick) {
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        enabled = !isRefreshing,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                        )
+                    }
+                    IconButton(
+                        onClick = { navController.navigate(AppRoute.Search) },
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
-                            modifier =
-                                Modifier
-                                    .clip(CircleShape),
                         )
                     }
-                    IconButton(onClick = onProfileClick) {
+                    IconButton(
+                        onClick = {
+                            if (resolvedLogin.isNotBlank()) {
+                                navController.navigate(AppRoute.UserProfile(login = resolvedLogin))
+                            }
+                        },
+                    ) {
                         val imagePainter =
                             rememberAsyncImagePainter(
                                 model =
                                     ImageRequest
                                         .Builder(LocalContext.current)
-                                        .data(getAvatarUrl)
+                                        .data(resolvedAvatarUrl)
                                         .placeholder(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
                                         .error(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
                                         .crossfade(enable = true)
                                         .build(),
-                                contentScale = ContentScale.Inside,
+                                contentScale = ContentScale.Crop,
                             )
                         Image(
                             contentDescription = "Profile Image",
                             modifier =
                                 Modifier
                                     .clip(CircleShape)
-                                    .size(24.dp),
+                                    .size(26.dp),
                             painter = imagePainter,
                         )
                     }
                 },
             ),
-        content = {
-            when (val result = viewModel.feedStateFlow.collectAsState().value) {
-                is UiState.Loading ->
-                    CircularProgressIndicator(
-                        modifier =
-                            Modifier
-                                .size(50.dp),
-                    )
-
-                is UiState.Content<*> -> {
-                    (result.data as List<*>).let { items ->
-                        LazyColumn(
-                            Modifier
-                                .padding(8.dp)
-                                .fillMaxSize(),
-                        ) {
-                            items(items.size) {
-                                if (it > 0) HorizontalDivider()
-                                FeedItem(
-                                    feed = items[it] as Feed,
-                                    onActorClick = { feed ->
-                                        navController.navigate(
-                                            AppRoute.UserProfile(login = feed.actor.login),
-                                        )
-                                    },
-                                    onRepoClick = { url ->
-                                        val parts = url.trimEnd('/').split("/")
-                                        val owner = parts.getOrNull(4).orEmpty()
-                                        val repo = parts.getOrNull(5).orEmpty()
-                                        if (owner.isNotBlank() && repo.isNotBlank()) {
-                                            navController.navigate(
-                                                AppRoute.RepoDetail(
-                                                    owner = owner,
-                                                    repoName = repo,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                is UiState.Error ->
-                    OfflineError(
-                        message = result.message,
-                        retryHandler = { viewModel.retry() },
-                    )
-
-                is UiState.Empty -> {}
+    ) {
+        when (val result = dashboardState) {
+            is UiState.Loading -> {
+                CircularProgressIndicator(modifier = Modifier.size(48.dp))
             }
-        },
-    )
+
+            is UiState.Error -> {
+                OfflineError(
+                    message = result.message,
+                    retryHandler = { viewModel.retry() },
+                )
+            }
+
+            is UiState.Empty -> Unit
+
+            is UiState.Content<*> -> {
+                val dashboard = result.data as HomeDashboardUiModel
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (isRefreshing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    HomeDashboardContent(
+                        dashboard = dashboard,
+                        onOpenMyIssues = {
+                            navController.navigate(
+                                AppRoute.MyWorkList(
+                                    isPullRequest = false,
+                                    initialFilter = MyWorkFilter.ALL.name,
+                                ),
+                            )
+                        },
+                        onOpenMyPullRequests = { initialFilter ->
+                            navController.navigate(
+                                AppRoute.MyWorkList(
+                                    isPullRequest = true,
+                                    initialFilter = initialFilter.name,
+                                ),
+                            )
+                        },
+                        onOpenRepositories = {
+                            navController.navigate(AppRoute.RepoList(login = dashboard.viewerLogin))
+                        },
+                        onOpenStarred = {
+                            navController.navigate(
+                                AppRoute.RepoList(
+                                    login = dashboard.viewerLogin,
+                                    isStarred = true,
+                                ),
+                            )
+                        },
+                        onAttentionItemClick = { item ->
+                            navController.navigate(
+                                AppRoute.IssuePrDetail(
+                                    owner = item.owner,
+                                    repoName = item.repoName,
+                                    number = item.number,
+                                    isPullRequest = item.isPullRequest,
+                                ),
+                            )
+                        },
+                        onRecentRepoClick = { repo ->
+                            navController.navigate(
+                                AppRoute.RepoDetail(
+                                    owner = repo.owner,
+                                    repoName = repo.name,
+                                ),
+                            )
+                        },
+                        onOpenFollowingActivity = {
+                            navController.navigate(AppRoute.ActivityFeed)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
-fun FeedItem(
-    feed: Feed,
-    onActorClick: (Feed) -> Unit = {},
-    onRepoClick: (String) -> Unit = {},
+internal fun HomeDashboardContent(
+    dashboard: HomeDashboardUiModel,
+    onOpenMyIssues: () -> Unit,
+    onOpenMyPullRequests: (MyWorkFilter) -> Unit,
+    onOpenRepositories: () -> Unit,
+    onOpenStarred: () -> Unit,
+    onAttentionItemClick: (HomeAttentionItem) -> Unit,
+    onRecentRepoClick: (HomeRecentRepoItem) -> Unit,
+    onOpenFollowingActivity: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val actorName = feed.actor.display_login
-    val eventName = feed.getEventName()
-    val time = feed.createdAt
-
-    val painter =
-        rememberAsyncImagePainter(
-            model =
-                ImageRequest
-                    .Builder(LocalContext.current)
-                    .data(feed.actor.avatar_url)
-                    .placeholder(R.drawable.ic_image_black_24dp)
-                    .error(R.drawable.ic_broken_image_black_24dp)
-                    .crossfade(enable = true)
-                    .build(),
-            contentScale = ContentScale.Inside,
-        )
-
-    Row(
+    LazyColumn(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .wrapContentHeight(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Image(
-            painter = painter,
-            contentDescription = "Image",
-            modifier =
-                Modifier
-                    .align(Alignment.Top)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable { onActorClick(feed) },
-            contentScale = ContentScale.FillBounds,
-        )
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HyperLinkText(
-                hyperLink = actorName,
-                localStringStyle = LocalTextStyle.current,
-                modifier = Modifier,
-                localString = " $eventName",
-                startIndex = 0,
-                endIndex = actorName.length,
-                action = { onActorClick(feed) },
+        item(key = "my-work-section") {
+            MyWorkSection(
+                summary = dashboard.workSummary,
+                onOpenMyIssues = onOpenMyIssues,
+                onOpenMyPullRequests = { onOpenMyPullRequests(MyWorkFilter.ALL) },
+                onOpenRepositories = onOpenRepositories,
+                onOpenStarred = onOpenStarred,
             )
+        }
 
-            Text(
-                text = time,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.End,
+        item(key = "attention-section") {
+            val viewAllFilter =
+                if (dashboard.workSummary.reviewRequestedCount > 0) {
+                    MyWorkFilter.REVIEW_REQUESTED
+                } else {
+                    MyWorkFilter.ALL
+                }
+            NeedsAttentionSection(
+                items = dashboard.attentionItems,
+                onViewAll = { onOpenMyPullRequests(viewAllFilter) },
+                onItemClick = onAttentionItemClick,
             )
-            val data = feed.repo
-            TextButton(
-                contentPadding = PaddingValues(0.dp),
-                onClick = { onRepoClick(data.url) },
-                content = {
-                    Text(text = data.name)
-                },
+        }
+
+        if (dashboard.recentRepositories.isNotEmpty()) {
+            item(key = "recent-repos-section") {
+                RecentRepositoriesSection(
+                    repos = dashboard.recentRepositories,
+                    onViewAll = onOpenRepositories,
+                    onRepoClick = onRecentRepoClick,
+                )
+            }
+        }
+
+        item(key = "following-activity-section") {
+            FollowingActivityEntryCard(onClick = onOpenFollowingActivity)
+        }
+    }
+}
+
+@Composable
+private fun MyWorkSection(
+    summary: HomeWorkSummary,
+    onOpenMyIssues: () -> Unit,
+    onOpenMyPullRequests: () -> Unit,
+    onOpenRepositories: () -> Unit,
+    onOpenStarred: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "My Work",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            MyWorkShortcutRow(
+                icon = ImageVector.vectorResource(R.drawable.issue_opened_16),
+                iconTint = GREEN_500,
+                label = "Issues",
+                subtitle = "Open issues involving you",
+                count = summary.openIssuesCount,
+                onClick = onOpenMyIssues,
+            )
+            HorizontalDivider()
+            MyWorkShortcutRow(
+                icon = ImageVector.vectorResource(R.drawable.git_pull_request_merge),
+                iconTint = MAGENTA_500,
+                label = "Pull Requests",
+                subtitle =
+                    if (summary.reviewRequestedCount > 0) {
+                        "${summary.reviewRequestedCount} awaiting your review"
+                    } else {
+                        "Open PRs involving you"
+                    },
+                count = summary.openPullRequestsCount,
+                onClick = onOpenMyPullRequests,
+            )
+            HorizontalDivider()
+            MyWorkShortcutRow(
+                icon = ImageVector.vectorResource(R.drawable.git_repository_line_1),
+                iconTint = MaterialTheme.colorScheme.primary,
+                label = "Repositories",
+                subtitle = "Your repositories",
+                count = summary.repositoriesCount,
+                onClick = onOpenRepositories,
+            )
+            HorizontalDivider()
+            MyWorkShortcutRow(
+                icon = ImageVector.vectorResource(R.drawable.baseline_star_24),
+                iconTint = "#FFA500".toColor(),
+                label = "Starred",
+                subtitle = "Saved repositories",
+                count = summary.starredCount,
+                onClick = onOpenStarred,
             )
         }
     }
 }
 
-@Preview
 @Composable
-private fun FeedScreenPreview() {
-    FeedItem(
-        feed =
-            Feed(
-                "",
-                "",
-                Feed.Actor(0, "jie", "", "", "", ""),
-                Feed.Repo(0, "", ""),
-                null,
-                true,
-                "",
-            ),
-    )
+private fun MyWorkShortcutRow(
+    icon: ImageVector,
+    iconTint: Color,
+    label: String,
+    subtitle: String,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(iconTint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = count.formatNumber(),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun NeedsAttentionSection(
+    items: List<HomeAttentionItem>,
+    onViewAll: () -> Unit,
+    onItemClick: (HomeAttentionItem) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Needs Your Attention",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(
+                onClick = onViewAll,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text("View all")
+            }
+        }
+
+        if (items.isEmpty()) {
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "All caught up",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "No open reviews, pull requests, or issues need your attention.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else {
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider()
+                    }
+                    HomeAttentionRow(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAttentionRow(
+    item: HomeAttentionItem,
+    onClick: () -> Unit,
+) {
+    val iconRes =
+        if (item.isPullRequest) {
+            R.drawable.git_pull_request_merge
+        } else {
+            R.drawable.issue_opened_16
+        }
+    val iconTint =
+        when (item.kind) {
+            HomeAttentionKind.REVIEW_REQUESTED -> MaterialTheme.colorScheme.primary
+            HomeAttentionKind.READY_TO_MERGE -> GREEN_500
+            HomeAttentionKind.CHANGES_REQUESTED -> MaterialTheme.colorScheme.error
+            HomeAttentionKind.OPEN_PR,
+            HomeAttentionKind.OPEN_ISSUE,
+            -> GREEN_500
+        }
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(iconRes),
+            contentDescription = null,
+            tint = iconTint,
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "${item.nameWithOwner} #${item.number}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item.checkStatus?.let { status ->
+                        CheckStatusSmallIcon(status = status)
+                    }
+                    if (item.commentsCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ChatBubbleOutline,
+                                contentDescription = "${item.commentsCount} comments",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = item.commentsCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = item.title.trim(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AttentionStatusBadge(item = item)
+                val author = item.authorLogin.ifBlank { "unknown" }
+                Text(
+                    text = "by $author · ${item.updatedAt}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttentionStatusBadge(item: HomeAttentionItem) {
+    val containerColor: Color
+    val contentColor: Color
+    when {
+        item.isPullRequest && item.isDraft -> {
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        item.kind == HomeAttentionKind.REVIEW_REQUESTED -> {
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        }
+        item.kind == HomeAttentionKind.READY_TO_MERGE -> {
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        }
+        item.kind == HomeAttentionKind.CHANGES_REQUESTED -> {
+            containerColor = MaterialTheme.colorScheme.errorContainer
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        }
+        else -> {
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        }
+    }
+
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(6.dp),
+    ) {
+        Text(
+            text = item.statusBadge,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun RecentRepositoriesSection(
+    repos: List<HomeRecentRepoItem>,
+    onViewAll: () -> Unit,
+    onRepoClick: (HomeRecentRepoItem) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Recent Repositories",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(
+                onClick = onViewAll,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text("All repos")
+            }
+        }
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            repos.forEachIndexed { index, repo ->
+                if (index > 0) {
+                    HorizontalDivider()
+                }
+                RecentRepositoryRow(
+                    repo = repo,
+                    onClick = { onRepoClick(repo) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentRepositoryRow(
+    repo: HomeRecentRepoItem,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = repo.nameWithOwner,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (repo.isPrivate) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        Text(
+                            text = "Private",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!repo.primaryLanguageName.isNullOrBlank()) {
+                    val dotColor =
+                        runCatching {
+                            repo.primaryLanguageColor?.toColor()
+                        }.getOrNull() ?: MaterialTheme.colorScheme.primary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                        )
+                        Text(
+                            text = repo.primaryLanguageName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (repo.openPullRequestsCount > 0) {
+                    val prText =
+                        if (repo.openPullRequestsCount == 1) {
+                            "1 open PR"
+                        } else {
+                            "${repo.openPullRequestsCount} open PRs"
+                        }
+                    Text(
+                        text = prText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    text = repo.updatedAt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun FollowingActivityEntryCard(onClick: () -> Unit) {
+    OutlinedCard(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DynamicFeed,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Following Activity",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "Stars, forks, and releases from people you follow",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeDashboardContentPreview() {
+    GoGitTheme {
+        HomeDashboardContent(
+            dashboard =
+                HomeDashboardUiModel(
+                    viewerLogin = "jk2pr",
+                    viewerAvatarUrl = "",
+                    workSummary =
+                        HomeWorkSummary(
+                            openIssuesCount = 4,
+                            openPullRequestsCount = 3,
+                            reviewRequestedCount = 2,
+                            repositoriesCount = 42,
+                            starredCount = 18,
+                        ),
+                    attentionItems =
+                        listOf(
+                            HomeAttentionItem(
+                                owner = "jk2pr",
+                                repoName = "GoGit-Android",
+                                nameWithOwner = "jk2pr/GoGit-Android",
+                                number = 49,
+                                title = "feat: Replace passive home feed with actionable dashboard",
+                                isPullRequest = true,
+                                kind = HomeAttentionKind.REVIEW_REQUESTED,
+                                authorLogin = "octocat",
+                                updatedAt = "12 minutes ago",
+                                commentsCount = 3,
+                                checkStatus = PrCheckStatus.PASSED,
+                            ),
+                            HomeAttentionItem(
+                                owner = "jk2pr",
+                                repoName = "GoGit-Android",
+                                nameWithOwner = "jk2pr/GoGit-Android",
+                                number = 46,
+                                title = "fix: Handle offline retry on commit list screen",
+                                isPullRequest = true,
+                                kind = HomeAttentionKind.READY_TO_MERGE,
+                                authorLogin = "jk2pr",
+                                updatedAt = "Yesterday",
+                                commentsCount = 1,
+                                checkStatus = PrCheckStatus.PASSED,
+                            ),
+                            HomeAttentionItem(
+                                owner = "jk2pr",
+                                repoName = "GoGit-Android",
+                                nameWithOwner = "jk2pr/GoGit-Android",
+                                number = 31,
+                                title = "Add cross-repository issues and PRs inbox",
+                                isPullRequest = false,
+                                kind = HomeAttentionKind.OPEN_ISSUE,
+                                authorLogin = "jk2pr",
+                                updatedAt = "2 days ago",
+                                commentsCount = 2,
+                            ),
+                        ),
+                    recentRepositories =
+                        listOf(
+                            HomeRecentRepoItem(
+                                owner = "jk2pr",
+                                name = "GoGit-Android",
+                                nameWithOwner = "jk2pr/GoGit-Android",
+                                isPrivate = false,
+                                primaryLanguageName = "Kotlin",
+                                primaryLanguageColor = "#A97BFF",
+                                stargazerCount = 12,
+                                openPullRequestsCount = 2,
+                                updatedAt = "12 minutes ago",
+                            ),
+                            HomeRecentRepoItem(
+                                owner = "jk2pr",
+                                name = "network-kmp",
+                                nameWithOwner = "jk2pr/network-kmp",
+                                isPrivate = true,
+                                primaryLanguageName = "Kotlin",
+                                primaryLanguageColor = "#A97BFF",
+                                stargazerCount = 3,
+                                openPullRequestsCount = 0,
+                                updatedAt = "3 days ago",
+                            ),
+                        ),
+                ),
+            onOpenMyIssues = {},
+            onOpenMyPullRequests = {},
+            onOpenRepositories = {},
+            onOpenStarred = {},
+            onAttentionItemClick = {},
+            onRecentRepoClick = {},
+            onOpenFollowingActivity = {},
+        )
+    }
 }
