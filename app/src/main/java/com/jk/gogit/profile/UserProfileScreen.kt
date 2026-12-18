@@ -1,6 +1,5 @@
 package com.jk.gogit.profile
 
-import android.util.Log
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -151,8 +150,6 @@ fun UserProfileScreen(login: String = AuthManager.getLogin().orEmpty()) {
                     }
                     title.value =
                         overViewTabData.user?.name ?: overViewTabData.user?.login.orEmpty()
-                } else {
-                    Log.d("UserProfileScreen", "Follow ${result.data}")
                 }
             }
 

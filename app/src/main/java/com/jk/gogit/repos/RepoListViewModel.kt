@@ -1,6 +1,5 @@
 package com.jk.gogit.repos
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hoppers.fragment.Repos
@@ -104,6 +103,5 @@ class RepoListViewModel(
                     (me as Repos).primaryLanguage?.name.orEmpty()
                 }.filterKeys { it.isNotEmpty() }
         _languageMapStateFlow.value = languageMap
-        Log.d("RepoViewModel", "languageMap: $languageMap")
     }
 }
