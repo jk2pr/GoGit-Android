@@ -20,6 +20,12 @@ interface PrChangedFilesDataSource {
         page: Int,
         perPage: Int = 30,
     ): PrChangedFilesPage
+
+    suspend fun fetchCommitFiles(
+        owner: String,
+        repo: String,
+        commitSha: String,
+    ): PrChangedFilesPage
 }
 
 class PrChangedFilesExecutor
@@ -59,15 +65,42 @@ class PrChangedFilesExecutor
             val files = dtos.map { it.toUiModel() }
             val linkHeader = response.headers[HttpHeaders.Link]
             val hasMore =
-                if (linkHeader != null) {
-                    linkHeader.contains("rel=\"next\"")
-                } else {
-                    dtos.size >= perPage
-                }
+                linkHeader?.contains("rel=\"next\"") ?: (dtos.size >= perPage)
 
             return PrChangedFilesPage(
                 files = files,
                 hasMore = hasMore,
+            )
+        }
+
+        override suspend fun fetchCommitFiles(
+            owner: String,
+            repo: String,
+            commitSha: String,
+        ): PrChangedFilesPage {
+            val response =
+                client.get {
+                    url("repos/$owner/$repo/commits/$commitSha")
+                    header(HttpHeaders.Accept, "application/vnd.github+json")
+                }
+
+            if (response.status == HttpStatusCode.Unauthorized) {
+                throw GitHubApiException("Unauthorized access, Please login again")
+            }
+
+            if (!response.status.isSuccess()) {
+                val errorMessage =
+                    runCatching { response.body<GitHubErrorDto>().message }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Unable to load commit files (HTTP ${response.status.value})"
+                throw GitHubApiException(errorMessage)
+            }
+
+            val dto = response.body<CommitDetailDto>()
+            return PrChangedFilesPage(
+                files = dto.files.map { it.toUiModel() },
+                hasMore = false,
             )
         }
     }

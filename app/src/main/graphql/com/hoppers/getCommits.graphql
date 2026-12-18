@@ -1,19 +1,48 @@
-query GetCommits($owner:String!, $name: String! , $branch:String!) {
+query GetCommits($owner: String!, $name: String!, $branchRef: String!, $first: Int = 30, $after: String) {
     repository(owner: $owner, name: $name) {
-        ref(qualifiedName: $branch) {
-            target {
-                ... on Commit {
-                    history(first: 100) {
-                   commits: nodes {
-                            oid
-                            message
-                            committedDate
-                            description: messageHeadline # Rename the field to 'description' for clarity
-                            author {
-                                name
-                                email
-                                date
+        defaultBranchRef {
+            name
+        }
+        refs(refPrefix: "refs/heads/", first: 100) {
+            totalCount
+            nodes {
+                name
+            }
+        }
+        commitTarget: object(expression: $branchRef) {
+            ... on Commit {
+                history(first: $first, after: $after) {
+                    totalCount
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                    commits: nodes {
+                        oid
+                        abbreviatedOid
+                        message
+                        messageHeadline
+                        messageBody
+                        committedDate
+                        authoredDate
+                        additions
+                        deletions
+                        changedFilesIfAvailable
+                        author {
+                            name
+                            email
+                            date
+                            avatarUrl
+                            user {
+                                login
+                                avatarUrl
                             }
+                        }
+                        signature {
+                            isValid
+                        }
+                        statusCheckRollup {
+                            state
                         }
                     }
                 }

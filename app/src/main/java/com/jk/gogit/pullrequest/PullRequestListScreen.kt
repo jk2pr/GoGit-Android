@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +35,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -174,11 +178,51 @@ fun PullRequestListScreen(
             is UiState.Content<*> -> {
                 @Suppress("UNCHECKED_CAST")
                 val items = result.data as List<PullRequestListItemUiModel>
+                var selectedFilter by rememberSaveable(owner, repoName, isPullRequest) {
+                    mutableStateOf(IssuePrStateFilter.ALL)
+                }
+                val openCount = remember(items) { items.count { it.state == IssuePrState.OPEN } }
+                val closedCount = remember(items) { items.count { it.state != IssuePrState.OPEN } }
+                val filteredItems =
+                    remember(items, selectedFilter) {
+                        when (selectedFilter) {
+                            IssuePrStateFilter.ALL -> items
+                            IssuePrStateFilter.OPEN -> items.filter { it.state == IssuePrState.OPEN }
+                            IssuePrStateFilter.CLOSED -> items.filter { it.state != IssuePrState.OPEN }
+                        }
+                    }
+
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (isRefreshing) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    if (items.isEmpty()) {
+                    if (items.isNotEmpty()) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = selectedFilter == IssuePrStateFilter.ALL,
+                                onClick = { selectedFilter = IssuePrStateFilter.ALL },
+                                label = { Text("All (${items.size})") },
+                            )
+                            FilterChip(
+                                selected = selectedFilter == IssuePrStateFilter.OPEN,
+                                onClick = { selectedFilter = IssuePrStateFilter.OPEN },
+                                label = { Text("Open ($openCount)") },
+                            )
+                            FilterChip(
+                                selected = selectedFilter == IssuePrStateFilter.CLOSED,
+                                onClick = { selectedFilter = IssuePrStateFilter.CLOSED },
+                                label = { Text("Closed ($closedCount)") },
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                    if (filteredItems.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -187,8 +231,18 @@ fun PullRequestListScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text("No $titleLabel found")
-                                if (isPullRequest && owner.isNotBlank() && repoName.isNotBlank()) {
+                                val emptyLabel =
+                                    when (selectedFilter) {
+                                        IssuePrStateFilter.ALL -> "No $titleLabel found"
+                                        IssuePrStateFilter.OPEN -> "No open ${titleLabel.lowercase()} found"
+                                        IssuePrStateFilter.CLOSED -> "No closed ${titleLabel.lowercase()} found"
+                                    }
+                                Text(emptyLabel)
+                                if (selectedFilter == IssuePrStateFilter.ALL &&
+                                    isPullRequest &&
+                                    owner.isNotBlank() &&
+                                    repoName.isNotBlank()
+                                ) {
                                     FilledTonalButton(
                                         onClick = {
                                             navController.navigate(
@@ -215,10 +269,11 @@ fun PullRequestListScreen(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
+                                    .navigationBarsPadding()
                                     .padding(horizontal = 16.dp),
                         ) {
                             itemsIndexed(
-                                items = items,
+                                items = filteredItems,
                                 key = { _, item -> "${item.isPullRequest}-${item.number}" },
                             ) { index, item ->
                                 if (index > 0) {
@@ -277,9 +332,9 @@ private fun PullRequestListRow(
                 IssuePrState.CLOSED -> Color.Red
             }
         } else if (item.state == IssuePrState.OPEN) {
-            MAGENTA_500
-        } else {
             GREEN_500
+        } else {
+            MAGENTA_500
         }
 
     val author = item.authorLogin.ifBlank { "unknown" }
@@ -441,6 +496,27 @@ private fun PullRequestListRowPreview() {
                     ),
                 onClick = {},
             )
+            HorizontalDivider()
+            PullRequestListRow(
+                item =
+                    PullRequestListItemUiModel(
+                        number = 12,
+                        title = "Fix inverted open/closed issue icon tint",
+                        body = "Open issues should render green and closed issues purple.",
+                        state = IssuePrState.OPEN,
+                        isPullRequest = false,
+                        createdAt = "3 days ago",
+                        authorLogin = "jk2pr",
+                        commentsCount = 2,
+                    ),
+                onClick = {},
+            )
         }
     }
+}
+
+private enum class IssuePrStateFilter {
+    ALL,
+    OPEN,
+    CLOSED,
 }
