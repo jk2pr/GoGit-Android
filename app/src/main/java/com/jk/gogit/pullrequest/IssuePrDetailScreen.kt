@@ -1,6 +1,8 @@
 package com.jk.gogit.pullrequest
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,13 +35,16 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,8 +58,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +81,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,14 +124,29 @@ fun IssuePrDetailScreen(
     val detailState by viewModel.detailStateFlow.collectAsState()
     val actionState by viewModel.actionStateFlow.collectAsState()
     val mutationCount by viewModel.mutationCountFlow.collectAsState()
+    val commitsState by viewModel.commitsStateFlow.collectAsState()
+    val commitsPaginationError by viewModel.commitsPaginationErrorFlow.collectAsState()
     val snackbarHostState = LocalSnackBarHostState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var selectedTab by rememberSaveable { mutableStateOf(PrDetailTab.CONVERSATION) }
     var commentDraft by rememberSaveable { mutableStateOf("") }
     var wasSubmittingComment by rememberSaveable { mutableStateOf(false) }
     var showReviewDialog by rememberSaveable { mutableStateOf(false) }
     var wasSubmittingReview by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(selectedTab, isPullRequest) {
+        if (isPullRequest && selectedTab == PrDetailTab.COMMITS) {
+            viewModel.ensureCommitsLoaded()
+        }
+    }
+
+    LaunchedEffect(commitsPaginationError) {
+        val message = commitsPaginationError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(message))
+        viewModel.clearCommitsPaginationError()
+    }
 
     LaunchedEffect(mutationCount) {
         if (mutationCount > 0) {
@@ -188,7 +212,15 @@ fun IssuePrDetailScreen(
         menuItems =
             listOf(
                 DropdownMenuItemContent {
-                    IconButton(onClick = { viewModel.loadDetail() }) {
+                    IconButton(
+                        onClick = {
+                            if (isPullRequest && selectedTab == PrDetailTab.COMMITS) {
+                                viewModel.loadCommits(forceRefresh = true)
+                            } else {
+                                viewModel.loadDetail()
+                            }
+                        },
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Refresh",
@@ -212,6 +244,31 @@ fun IssuePrDetailScreen(
                 val detail = result.data as IssuePrDetailUiModel
                 IssuePrDetailContent(
                     detail = detail,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    commitsState = commitsState,
+                    onRetryCommits = { viewModel.loadCommits(forceRefresh = true) },
+                    onLoadMoreCommits = { viewModel.loadMoreCommits() },
+                    onCommitClick = { commit ->
+                        navController.navigate(
+                            AppRoute.PrChangedFiles(
+                                owner = owner,
+                                repoName = repo,
+                                number = number,
+                                commitSha = commit.oid,
+                                commitTitle = commit.headline,
+                            ),
+                        )
+                    },
+                    onCopyCommitSha = { commit ->
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText("Commit SHA", commit.oid),
+                        )
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Copied commit ${commit.shortSha}")
+                        }
+                    },
                     actionState = actionState,
                     commentDraft = commentDraft,
                     onCommentDraftChange = { commentDraft = it },
@@ -273,6 +330,13 @@ fun IssuePrDetailScreen(
     }
 }
 
+private enum class PrDetailTab(
+    val label: String,
+) {
+    CONVERSATION("Conversation"),
+    COMMITS("Commits"),
+}
+
 @Composable
 private fun IssuePrDetailContent(
     detail: IssuePrDetailUiModel,
@@ -286,6 +350,13 @@ private fun IssuePrDetailContent(
     onAuthorClick: (String) -> Unit,
     onChangedFilesClick: () -> Unit,
     onOpenReviewDialog: () -> Unit,
+    selectedTab: PrDetailTab = PrDetailTab.CONVERSATION,
+    onSelectTab: (PrDetailTab) -> Unit = {},
+    commitsState: UiState<PrCommitsUiModel> = UiState.Loading,
+    onRetryCommits: () -> Unit = {},
+    onLoadMoreCommits: () -> Unit = {},
+    onCommitClick: (PrCommitItem) -> Unit = {},
+    onCopyCommitSha: (PrCommitItem) -> Unit = {},
 ) {
     val isSubmittingComment = actionState is IssuePrActionState.SubmittingComment
     val isTogglingState = actionState is IssuePrActionState.TogglingState
@@ -299,69 +370,136 @@ private fun IssuePrDetailContent(
                 .fillMaxSize()
                 .imePadding(),
     ) {
-        LazyColumn(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "header") {
-                IssuePrHeaderCard(
-                    detail = detail,
-                    isTogglingState = isTogglingState,
-                    isMerging = isMerging,
-                    isBusy = isBusy,
-                    onToggleState = onToggleState,
-                    onMergePullRequest = onMergePullRequest,
-                    onCheckClick = onCheckClick,
-                    onAuthorClick = onAuthorClick,
-                    onChangedFilesClick = onChangedFilesClick,
-                    onOpenReviewDialog = onOpenReviewDialog,
-                )
-            }
-
-            item(key = "comments_header") {
-                Text(
-                    text = "Comments (${detail.comments.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            if (detail.comments.isEmpty()) {
-                item(key = "no_comments") {
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "No comments yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontStyle = FontStyle.Italic,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                }
-            } else {
-                items(
-                    items = detail.comments,
-                    key = { it.id },
-                ) { comment ->
-                    CommentCard(
-                        comment = comment,
-                        onAuthorClick = onAuthorClick,
+        if (detail.isPullRequest) {
+            PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+                PrDetailTab.entries.forEach { tab ->
+                    val count =
+                        when (tab) {
+                            PrDetailTab.CONVERSATION -> detail.comments.size
+                            PrDetailTab.COMMITS -> detail.commitsCount
+                        }
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { onSelectTab(tab) },
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (count > 0) {
+                                    Surface(
+                                        color =
+                                            if (selectedTab == tab) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant
+                                            },
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text(
+                                            text = count.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color =
+                                                if (selectedTab == tab) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
             }
         }
 
-        CommentComposerBar(
-            value = commentDraft,
-            onValueChange = onCommentDraftChange,
-            onSendClick = onSubmitComment,
-            isSubmitting = isSubmittingComment,
-            enabled = !isBusy,
-        )
+        if (detail.isPullRequest && selectedTab == PrDetailTab.COMMITS) {
+            PrCommitsTabContent(
+                state = commitsState,
+                onRetry = onRetryCommits,
+                onLoadMore = onLoadMoreCommits,
+                onCommitClick = onCommitClick,
+                onAuthorClick = onAuthorClick,
+                onCopySha = onCopyCommitSha,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+            )
+        } else {
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "header") {
+                    IssuePrHeaderCard(
+                        detail = detail,
+                        isTogglingState = isTogglingState,
+                        isMerging = isMerging,
+                        isBusy = isBusy,
+                        onToggleState = onToggleState,
+                        onMergePullRequest = onMergePullRequest,
+                        onCheckClick = onCheckClick,
+                        onAuthorClick = onAuthorClick,
+                        onCommitsClick = { onSelectTab(PrDetailTab.COMMITS) },
+                        onChangedFilesClick = onChangedFilesClick,
+                        onOpenReviewDialog = onOpenReviewDialog,
+                    )
+                }
+
+                item(key = "comments_header") {
+                    Text(
+                        text = "Comments (${detail.comments.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                if (detail.comments.isEmpty()) {
+                    item(key = "no_comments") {
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "No comments yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontStyle = FontStyle.Italic,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = detail.comments,
+                        key = { it.id },
+                    ) { comment ->
+                        CommentCard(
+                            comment = comment,
+                            onAuthorClick = onAuthorClick,
+                        )
+                    }
+                }
+            }
+
+            CommentComposerBar(
+                value = commentDraft,
+                onValueChange = onCommentDraftChange,
+                onSendClick = onSubmitComment,
+                isSubmitting = isSubmittingComment,
+                enabled = !isBusy,
+            )
+        }
     }
 }
 
@@ -376,6 +514,7 @@ private fun IssuePrHeaderCard(
     onMergePullRequest: (PrMergeMethod) -> Unit,
     onCheckClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
+    onCommitsClick: () -> Unit,
     onChangedFilesClick: () -> Unit,
     onOpenReviewDialog: () -> Unit,
 ) {
@@ -445,6 +584,8 @@ private fun IssuePrHeaderCard(
                     additions = detail.additions,
                     deletions = detail.deletions,
                     changedFiles = detail.changedFiles,
+                    commitsCount = detail.commitsCount,
+                    onCommitsClick = onCommitsClick,
                     onChangedFilesClick = onChangedFilesClick,
                 )
             }
@@ -979,6 +1120,7 @@ private fun StateBadge(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PullRequestMetadataRow(
     headRef: String,
@@ -986,6 +1128,8 @@ private fun PullRequestMetadataRow(
     additions: Int,
     deletions: Int,
     changedFiles: Int,
+    commitsCount: Int,
+    onCommitsClick: () -> Unit,
     onChangedFilesClick: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1002,42 +1146,82 @@ private fun PullRequestMetadataRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            shape = RoundedCornerShape(8.dp),
-            modifier =
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = changedFiles > 0, onClick = onChangedFilesClick),
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (commitsCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCommitsClick),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.commit_svgrepo_com),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "$commitsCount ${if (commitsCount == 1) "commit" else "commits"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "View PR commits",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(8.dp),
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = changedFiles > 0, onClick = onChangedFilesClick),
             ) {
-                Text(
-                    text = "+$additions",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = GREEN_500,
-                )
-                Text(
-                    text = "-$deletions",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFB3261E),
-                )
-                Text(
-                    text = "$changedFiles ${if (changedFiles == 1) "file" else "files"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (changedFiles > 0) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "View changed files",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "+$additions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GREEN_500,
                     )
+                    Text(
+                        text = "-$deletions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFB3261E),
+                    )
+                    Text(
+                        text = "$changedFiles ${if (changedFiles == 1) "file" else "files"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (changedFiles > 0) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "View changed files",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1293,6 +1477,7 @@ private fun IssuePrDetailContentPreview() {
                     additions = 180,
                     deletions = 12,
                     changedFiles = 6,
+                    commitsCount = 2,
                     mergeable = PrMergeableState.MERGEABLE,
                     viewerCanMerge = true,
                     allowedMergeMethods =
@@ -1945,6 +2130,433 @@ private fun PullRequestChecksExpandedPreview() {
                             ),
                     ),
                 onCheckClick = {},
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrCommitsTabContent(
+    state: UiState<PrCommitsUiModel>,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onCommitClick: (PrCommitItem) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onCopySha: (PrCommitItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        when (state) {
+            is UiState.Loading -> CircularProgressIndicator()
+
+            is UiState.Error ->
+                OfflineError(
+                    message = state.message,
+                    retryHandler = onRetry,
+                )
+
+            is UiState.Empty ->
+                Text(
+                    text = "No commits found in this pull request.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = FontStyle.Italic,
+                    modifier = Modifier.padding(16.dp),
+                )
+
+            is UiState.Content<*> -> {
+                val model = state.data as PrCommitsUiModel
+                val groups = remember(model.commits) { groupPrCommitsByDate(model.commits) }
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "commits_summary") {
+                        val summaryText =
+                            if (model.totalCount > model.commits.size) {
+                                "Showing ${model.commits.size} of ${model.totalCount} commits"
+                            } else {
+                                "${model.totalCount} ${if (model.totalCount == 1) "commit" else "commits"} in this pull request"
+                            }
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    items(
+                        items = groups,
+                        key = { it.dateHeader },
+                    ) { group ->
+                        PrCommitDateGroupCard(
+                            group = group,
+                            onCommitClick = onCommitClick,
+                            onAuthorClick = onAuthorClick,
+                            onCopySha = onCopySha,
+                        )
+                    }
+
+                    if (model.hasNextPage) {
+                        item(key = "load_more_commits") {
+                            OutlinedButton(
+                                onClick = onLoadMore,
+                                enabled = !model.isLoadingMore,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                if (model.isLoadingMore) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(text = "Load more commits")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrCommitDateGroupCard(
+    group: PrCommitGroup,
+    onCommitClick: (PrCommitItem) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onCopySha: (PrCommitItem) -> Unit,
+) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
+                modifier =
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.commit_svgrepo_com),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text =
+                        when (group.dateHeader) {
+                            "Today" -> "Commits today"
+                            "Yesterday" -> "Commits yesterday"
+                            else -> "Commits on ${group.dateHeader}"
+                        },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            group.commits.forEachIndexed { index, commit ->
+                if (index > 0) {
+                    HorizontalDivider()
+                }
+                PrCommitRow(
+                    commit = commit,
+                    onClick = { onCommitClick(commit) },
+                    onAuthorClick = onAuthorClick,
+                    onCopySha = { onCopySha(commit) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PrCommitRow(
+    commit: PrCommitItem,
+    onClick: () -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onCopySha: () -> Unit,
+) {
+    var bodyExpanded by rememberSaveable(commit.oid) { mutableStateOf(false) }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = commit.headline.ifBlank { "(no commit message)" },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (commit.body.isNotBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { bodyExpanded = !bodyExpanded },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription =
+                            if (bodyExpanded) {
+                                "Hide commit description"
+                            } else {
+                                "Show commit description"
+                            },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).size(16.dp),
+                    )
+                }
+            }
+
+            commit.checkStatus?.let { status ->
+                CheckStatusIcon(
+                    status = status,
+                    modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = bodyExpanded && commit.body.isNotBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = commit.body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clickable(enabled = commit.authorLogin.isNotBlank()) {
+                            onAuthorClick(commit.authorLogin)
+                        },
+            ) {
+                val painter =
+                    rememberAsyncImagePainter(
+                        model =
+                            ImageRequest
+                                .Builder(LocalContext.current)
+                                .data(commit.authorAvatarUrl)
+                                .placeholder(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                .error(R.drawable.face_24dp_fill0_wght400_grad0_opsz24)
+                                .crossfade(enable = true)
+                                .build(),
+                        contentScale = ContentScale.Crop,
+                    )
+                Image(
+                    painter = painter,
+                    contentDescription = commit.authorDisplayName,
+                    modifier =
+                        Modifier
+                            .size(18.dp)
+                            .clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+                Text(
+                    text = commit.authorLogin.ifBlank { commit.authorDisplayName },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (commit.committedAt.isNotBlank()) {
+                    Text(
+                        text = "· ${commit.committedAt}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (commit.isVerified) {
+                    Surface(
+                        color = GREEN_500.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Verified,
+                                contentDescription = "Verified",
+                                tint = GREEN_500,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = "Verified",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GREEN_500,
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onCopySha),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = commit.shortSha,
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy SHA",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (commit.additions > 0 || commit.deletions > 0 || commit.changedFiles != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (commit.additions > 0 || commit.deletions > 0) {
+                    Text(
+                        text = "+${commit.additions}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GREEN_500,
+                    )
+                    Text(
+                        text = "-${commit.deletions}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFB3261E),
+                    )
+                }
+                commit.changedFiles?.let { filesCount ->
+                    Text(
+                        text = "$filesCount ${if (filesCount == 1) "file" else "files"} changed",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PrCommitsTabPreview() {
+    GoGitTheme {
+        Surface {
+            PrCommitsTabContent(
+                state =
+                    UiState.Content(
+                        PrCommitsUiModel(
+                            totalCount = 2,
+                            hasNextPage = false,
+                            endCursor = null,
+                            commits =
+                                listOf(
+                                    PrCommitItem(
+                                        oid = "acb9b85ec5e0d8558e30e457cd45e9c13a01a844",
+                                        shortSha = "acb9b85",
+                                        headline = "feat: Add create pull request flow using GraphQL",
+                                        body = "- Add compareBranches and createPullRequest queries\n- Build CreatePullRequestScreen",
+                                        authorLogin = "jk2pr",
+                                        authorDisplayName = "Jitendra",
+                                        authorAvatarUrl = "",
+                                        dateHeader = "Today",
+                                        committedAt = "2 hours ago",
+                                        committedAtMillis = 0L,
+                                        additions = 2637,
+                                        deletions = 14,
+                                        changedFiles = 13,
+                                        isVerified = false,
+                                        checkStatus = PrCheckStatus.PASSED,
+                                    ),
+                                    PrCommitItem(
+                                        oid = "fa166f1234567890abcdef1234567890abcdef12",
+                                        shortSha = "fa166f1",
+                                        headline = "feat: Add PR sidebar options and fix checks, timestamps, and comment counts",
+                                        body = "",
+                                        authorLogin = "jk2pr",
+                                        authorDisplayName = "Jitendra",
+                                        authorAvatarUrl = "",
+                                        dateHeader = "Today",
+                                        committedAt = "12 minutes ago",
+                                        committedAtMillis = 1L,
+                                        additions = 2251,
+                                        deletions = 213,
+                                        changedFiles = 19,
+                                        isVerified = true,
+                                        checkStatus = PrCheckStatus.PASSED,
+                                    ),
+                                ),
+                        ),
+                    ),
+                onRetry = {},
+                onLoadMore = {},
+                onCommitClick = {},
+                onAuthorClick = {},
+                onCopySha = {},
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.jk.gogit.pullrequest
 
+import com.hoppers.GetPullRequestCommitsQuery
 import com.hoppers.GetPullRequestDetailQuery
 import com.hoppers.type.CheckConclusionState
 import com.hoppers.type.CheckStatusState
@@ -1043,6 +1044,199 @@ class IssuePrDetailViewModelTest {
         assertEquals(PrReviewState.APPROVED, latest[1].state)
     }
 
+    @Test
+    fun `toPrCommitsPage maps commit metadata, verified signature, check status, and pagination`() {
+        val commits =
+            GetPullRequestCommitsQuery.Commits(
+                totalCount = 3,
+                pageInfo =
+                    GetPullRequestCommitsQuery.PageInfo(
+                        hasNextPage = true,
+                        endCursor = "cursor-1",
+                    ),
+                nodes =
+                    listOf(
+                        GetPullRequestCommitsQuery.Node(
+                            commit =
+                                GetPullRequestCommitsQuery.Commit(
+                                    oid = "acb9b85ec5e0d8558e30e457cd45e9c13a01a844",
+                                    abbreviatedOid = "acb9b85",
+                                    messageHeadline = "feat: Add create pull request flow",
+                                    messageBody = "- Item 1\n- Item 2",
+                                    authoredDate = "2026-12-17T10:00:00Z",
+                                    committedDate = "2026-12-17T10:05:00Z",
+                                    additions = 120,
+                                    deletions = 15,
+                                    changedFilesIfAvailable = 4,
+                                    author =
+                                        GetPullRequestCommitsQuery.Author(
+                                            name = "Jitendra",
+                                            avatarUrl = "https://avatars.example/git",
+                                            user =
+                                                GetPullRequestCommitsQuery.User(
+                                                    login = "jk2pr",
+                                                    avatarUrl = "https://avatars.example/jk2pr",
+                                                ),
+                                        ),
+                                    signature = GetPullRequestCommitsQuery.Signature(isValid = true),
+                                    statusCheckRollup =
+                                        GetPullRequestCommitsQuery.StatusCheckRollup(
+                                            state = StatusState.SUCCESS,
+                                        ),
+                                ),
+                        ),
+                        GetPullRequestCommitsQuery.Node(
+                            commit =
+                                GetPullRequestCommitsQuery.Commit(
+                                    oid = "1234567890abcdef",
+                                    abbreviatedOid = "",
+                                    messageHeadline = "fix: Handle unsigned commit",
+                                    messageBody = "",
+                                    authoredDate = "2026-12-17T11:00:00Z",
+                                    committedDate = "2026-12-17T11:00:00Z",
+                                    additions = 5,
+                                    deletions = 2,
+                                    changedFilesIfAvailable = null,
+                                    author = null,
+                                    signature = null,
+                                    statusCheckRollup =
+                                        GetPullRequestCommitsQuery.StatusCheckRollup(
+                                            state = StatusState.FAILURE,
+                                        ),
+                                ),
+                        ),
+                    ),
+            )
+
+        val page = commits.toPrCommitsPage()
+
+        assertEquals(3, page.totalCount)
+        assertTrue(page.hasNextPage)
+        assertEquals("cursor-1", page.endCursor)
+        assertEquals(2, page.commits.size)
+
+        val first = page.commits[0]
+        assertEquals("acb9b85", first.shortSha)
+        assertEquals("jk2pr", first.authorLogin)
+        assertEquals("Jitendra", first.authorDisplayName)
+        assertEquals("https://avatars.example/jk2pr", first.authorAvatarUrl)
+        assertEquals(120, first.additions)
+        assertEquals(15, first.deletions)
+        assertEquals(4, first.changedFiles)
+        assertTrue(first.isVerified)
+        assertEquals(PrCheckStatus.PASSED, first.checkStatus)
+
+        val second = page.commits[1]
+        assertEquals("1234567", second.shortSha)
+        assertEquals("", second.authorLogin)
+        assertEquals("unknown", second.authorDisplayName)
+        assertEquals(false, second.isVerified)
+        assertEquals(PrCheckStatus.FAILED, second.checkStatus)
+        assertNull(second.changedFiles)
+    }
+
+    @Test
+    fun `groupPrCommitsByDate groups commits by dateHeader preserving order`() {
+        val commits =
+            listOf(
+                samplePrCommit(oid = "c1", dateHeader = "Yesterday"),
+                samplePrCommit(oid = "c2", dateHeader = "Yesterday"),
+                samplePrCommit(oid = "c3", dateHeader = "Today"),
+            )
+
+        val groups = groupPrCommitsByDate(commits)
+
+        assertEquals(2, groups.size)
+        assertEquals("Yesterday", groups[0].dateHeader)
+        assertEquals(listOf("c1", "c2"), groups[0].commits.map { it.oid })
+        assertEquals("Today", groups[1].dateHeader)
+        assertEquals(listOf("c3"), groups[1].commits.map { it.oid })
+    }
+
+    @Test
+    fun `ensureCommitsLoaded and loadMoreCommits paginate and deduplicate PR commits`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakeIssuePrDetailDataSource().apply {
+                    commitPages[null] =
+                        PrCommitsPage(
+                            totalCount = 3,
+                            commits =
+                                listOf(
+                                    samplePrCommit(oid = "sha-1", dateHeader = "Yesterday"),
+                                    samplePrCommit(oid = "sha-2", dateHeader = "Yesterday"),
+                                ),
+                            hasNextPage = true,
+                            endCursor = "cursor-1",
+                        )
+                    commitPages["cursor-1"] =
+                        PrCommitsPage(
+                            totalCount = 3,
+                            commits =
+                                listOf(
+                                    samplePrCommit(oid = "sha-2", dateHeader = "Yesterday"),
+                                    samplePrCommit(oid = "sha-3", dateHeader = "Today"),
+                                ),
+                            hasNextPage = false,
+                            endCursor = null,
+                        )
+                }
+
+            val viewModel =
+                IssuePrDetailViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "jk2pr",
+                    repo = "GoGit-Android",
+                    number = 45,
+                    isPullRequest = true,
+                )
+            advanceUntilIdle()
+            assertEquals(0, fake.commitFetchCount)
+
+            viewModel.ensureCommitsLoaded()
+            advanceUntilIdle()
+            assertEquals(1, fake.commitFetchCount)
+
+            val firstPage = (viewModel.commitsStateFlow.value as UiState.Content<PrCommitsUiModel>).data
+            assertEquals(listOf("sha-1", "sha-2"), firstPage.commits.map { it.oid })
+            assertTrue(firstPage.hasNextPage)
+
+            viewModel.ensureCommitsLoaded()
+            advanceUntilIdle()
+            assertEquals(1, fake.commitFetchCount)
+
+            viewModel.loadMoreCommits()
+            advanceUntilIdle()
+
+            val secondPage = (viewModel.commitsStateFlow.value as UiState.Content<PrCommitsUiModel>).data
+            assertEquals(listOf("sha-1", "sha-2", "sha-3"), secondPage.commits.map { it.oid })
+            assertEquals(false, secondPage.hasNextPage)
+            assertEquals(3, secondPage.totalCount)
+        }
+
+    private fun samplePrCommit(
+        oid: String,
+        dateHeader: String,
+    ): PrCommitItem =
+        PrCommitItem(
+            oid = oid,
+            shortSha = oid.take(7),
+            headline = "Commit $oid",
+            body = "",
+            authorLogin = "jk2pr",
+            authorDisplayName = "Jitendra",
+            authorAvatarUrl = "",
+            dateHeader = dateHeader,
+            committedAt = "1 hour ago",
+            committedAtMillis = 0L,
+            additions = 10,
+            deletions = 2,
+            changedFiles = 1,
+            isVerified = false,
+            checkStatus = null,
+        )
+
     private fun samplePullRequest(
         comments: List<GetPullRequestDetailQuery.Node1> = emptyList(),
         reviews: List<GetPullRequestDetailQuery.Node5> = emptyList(),
@@ -1072,7 +1266,7 @@ class IssuePrDetailViewModelTest {
             author = null,
             labels = null,
             comments = GetPullRequestDetailQuery.Comments(nodes = comments),
-            commits = GetPullRequestDetailQuery.Commits(nodes = emptyList()),
+            commits = GetPullRequestDetailQuery.Commits(totalCount = 0, nodes = emptyList()),
             reviewRequests = null,
             reviews = GetPullRequestDetailQuery.Reviews(nodes = reviews),
             reviewThreads = GetPullRequestDetailQuery.ReviewThreads(nodes = reviewThreads),
@@ -1083,6 +1277,8 @@ class IssuePrDetailViewModelTest {
         var commentError: Throwable? = null
         var mergeError: Throwable? = null
         var reviewError: Throwable? = null
+        var commitFetchCount: Int = 0
+        val commitPages = mutableMapOf<String?, PrCommitsPage>()
         var isDraft: Boolean = false
         var mergeable: PrMergeableState = PrMergeableState.MERGEABLE
         var allowedMergeMethods: List<PrMergeMethod> =
@@ -1208,6 +1404,23 @@ class IssuePrDetailViewModelTest {
             reviews.removeAll { it.authorLogin == item.authorLogin }
             reviews.add(item)
             return item
+        }
+
+        override suspend fun fetchPullRequestCommits(
+            owner: String,
+            repo: String,
+            number: Int,
+            after: String?,
+            first: Int,
+        ): PrCommitsPage {
+            commitFetchCount += 1
+            return commitPages[after]
+                ?: PrCommitsPage(
+                    totalCount = 0,
+                    commits = emptyList(),
+                    hasNextPage = false,
+                    endCursor = null,
+                )
         }
     }
 }

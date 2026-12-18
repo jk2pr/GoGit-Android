@@ -127,6 +127,7 @@ val appModule =
                 owner = params.get(),
                 repo = params.get(),
                 number = params.get(),
+                commitSha = params.get(),
             )
         }
         viewModel { params ->

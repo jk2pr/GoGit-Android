@@ -125,6 +125,7 @@ data class IssuePrDetailUiModel(
     val additions: Int = 0,
     val deletions: Int = 0,
     val changedFiles: Int = 0,
+    val commitsCount: Int = 0,
     val mergedByLogin: String? = null,
     val mergedAt: String? = null,
     val isDraft: Boolean = false,
@@ -137,6 +138,56 @@ data class IssuePrDetailUiModel(
     val requestedReviewers: List<PrRequestedReviewer> = emptyList(),
     val reviews: List<PrReviewItem> = emptyList(),
 )
+
+data class PrCommitItem(
+    val oid: String,
+    val shortSha: String,
+    val headline: String,
+    val body: String,
+    val authorLogin: String,
+    val authorDisplayName: String,
+    val authorAvatarUrl: String,
+    val dateHeader: String,
+    val committedAt: String,
+    val committedAtMillis: Long?,
+    val additions: Int,
+    val deletions: Int,
+    val changedFiles: Int?,
+    val isVerified: Boolean,
+    val checkStatus: PrCheckStatus?,
+)
+
+data class PrCommitGroup(
+    val dateHeader: String,
+    val commits: List<PrCommitItem>,
+)
+
+data class PrCommitsPage(
+    val totalCount: Int,
+    val commits: List<PrCommitItem>,
+    val hasNextPage: Boolean,
+    val endCursor: String?,
+)
+
+data class PrCommitsUiModel(
+    val totalCount: Int,
+    val commits: List<PrCommitItem>,
+    val hasNextPage: Boolean,
+    val endCursor: String?,
+    val isLoadingMore: Boolean = false,
+)
+
+fun groupPrCommitsByDate(commits: List<PrCommitItem>): List<PrCommitGroup> {
+    if (commits.isEmpty()) return emptyList()
+    val groups = LinkedHashMap<String, MutableList<PrCommitItem>>()
+    for (commit in commits) {
+        val header = commit.dateHeader.ifBlank { "Unknown date" }
+        groups.getOrPut(header) { mutableListOf() }.add(commit)
+    }
+    return groups.map { (dateHeader, items) ->
+        PrCommitGroup(dateHeader = dateHeader, commits = items)
+    }
+}
 
 data class IssuePrStateUpdate(
     val state: IssuePrState,

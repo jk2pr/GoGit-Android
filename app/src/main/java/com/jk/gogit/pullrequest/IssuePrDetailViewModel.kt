@@ -27,6 +27,14 @@ class IssuePrDetailViewModel(
     private val _mutationCountFlow = MutableStateFlow(0)
     val mutationCountFlow = _mutationCountFlow.asStateFlow()
 
+    private val _commitsStateFlow = MutableStateFlow<UiState<PrCommitsUiModel>>(UiState.Loading)
+    val commitsStateFlow = _commitsStateFlow.asStateFlow()
+
+    private val _commitsPaginationErrorFlow = MutableStateFlow<String?>(null)
+    val commitsPaginationErrorFlow = _commitsPaginationErrorFlow.asStateFlow()
+
+    private var hasRequestedCommits = false
+
     init {
         loadDetail()
     }
@@ -45,10 +53,92 @@ class IssuePrDetailViewModel(
                 }
             }.onSuccess { detail ->
                 _detailStateFlow.value = UiState.Content(detail)
+                if (isPullRequest && hasRequestedCommits) {
+                    loadCommits(forceRefresh = true)
+                }
             }.onFailure { error ->
                 _detailStateFlow.value = UiState.Error(error.printifyMessage())
             }
         }
+    }
+
+    fun ensureCommitsLoaded() {
+        if (!isPullRequest || hasRequestedCommits) return
+        loadCommits(forceRefresh = true)
+    }
+
+    fun loadCommits(forceRefresh: Boolean = true) {
+        if (!isPullRequest) return
+        if (!forceRefresh && _commitsStateFlow.value is UiState.Content<*>) return
+        hasRequestedCommits = true
+        viewModelScope.launch(dispatchers.main) {
+            _commitsStateFlow.value = UiState.Loading
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.fetchPullRequestCommits(
+                        owner = owner,
+                        repo = repo,
+                        number = number,
+                    )
+                }
+            }.onSuccess { page ->
+                if (page.commits.isEmpty()) {
+                    _commitsStateFlow.value = UiState.Empty
+                } else {
+                    _commitsStateFlow.value =
+                        UiState.Content(
+                            PrCommitsUiModel(
+                                totalCount = page.totalCount,
+                                commits = page.commits,
+                                hasNextPage = page.hasNextPage,
+                                endCursor = page.endCursor,
+                            ),
+                        )
+                }
+            }.onFailure { error ->
+                _commitsStateFlow.value = UiState.Error(error.printifyMessage())
+            }
+        }
+    }
+
+    fun loadMoreCommits() {
+        val current = (_commitsStateFlow.value as? UiState.Content<PrCommitsUiModel>)?.data ?: return
+        val cursor = current.endCursor
+        if (!current.hasNextPage || cursor.isNullOrBlank() || current.isLoadingMore) return
+
+        viewModelScope.launch(dispatchers.main) {
+            _commitsStateFlow.value = UiState.Content(current.copy(isLoadingMore = true))
+            runCatching {
+                withContext(dispatchers.io) {
+                    dataSource.fetchPullRequestCommits(
+                        owner = owner,
+                        repo = repo,
+                        number = number,
+                        after = cursor,
+                    )
+                }
+            }.onSuccess { page ->
+                val existingShas = current.commits.mapTo(HashSet()) { it.oid }
+                val newCommits = page.commits.filter { it.oid !in existingShas }
+                _commitsStateFlow.value =
+                    UiState.Content(
+                        PrCommitsUiModel(
+                            totalCount = maxOf(current.totalCount, page.totalCount),
+                            commits = current.commits + newCommits,
+                            hasNextPage = page.hasNextPage,
+                            endCursor = page.endCursor,
+                            isLoadingMore = false,
+                        ),
+                    )
+            }.onFailure { error ->
+                _commitsStateFlow.value = UiState.Content(current.copy(isLoadingMore = false))
+                _commitsPaginationErrorFlow.value = error.printifyMessage()
+            }
+        }
+    }
+
+    fun clearCommitsPaginationError() {
+        _commitsPaginationErrorFlow.value = null
     }
 
     fun addComment(rawBody: String) {

@@ -151,6 +151,8 @@ fun Start() {
                 owner = route.owner,
                 repo = route.repoName,
                 number = route.number,
+                commitSha = route.commitSha,
+                commitTitle = route.commitTitle,
             )
         }
         composable<AppRoute.CreatePullRequest> { backStackEntry ->

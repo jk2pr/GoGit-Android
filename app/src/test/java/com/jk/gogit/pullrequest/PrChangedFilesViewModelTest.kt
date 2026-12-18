@@ -268,6 +268,50 @@ class PrChangedFilesViewModelTest {
             assertFalse(afterSuccessPage.hasMore)
         }
 
+    @Test
+    fun `initial load with commitSha fetches commit files instead of PR files`() =
+        runTest(testDispatcher) {
+            val fake =
+                FakePrChangedFilesDataSource(
+                    commitFiles =
+                        mapOf(
+                            "acb9b85" to
+                                PrChangedFilesPage(
+                                    files =
+                                        listOf(
+                                            sampleFile(
+                                                id = "c1",
+                                                filename = "CreatePullRequestScreen.kt",
+                                                additions = 50,
+                                                deletions = 4,
+                                            ),
+                                        ),
+                                    hasMore = false,
+                                ),
+                        ),
+                )
+
+            val viewModel =
+                PrChangedFilesViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "jk2pr",
+                    repo = "GoGit-Android",
+                    number = 45,
+                    commitSha = "acb9b85",
+                )
+            advanceUntilIdle()
+
+            val state = viewModel.stateFlow.value
+            assertTrue(state is UiState.Content<*>)
+            val content = (state as UiState.Content<PrChangedFilesUiModel>).data
+            assertEquals(1, content.files.size)
+            assertEquals("CreatePullRequestScreen.kt", content.files.first().filename)
+            assertEquals(50, content.totalAdditions)
+            assertEquals(4, content.totalDeletions)
+            assertFalse(content.hasMore)
+        }
+
     private fun sampleFile(
         id: String,
         filename: String,
@@ -286,6 +330,7 @@ class PrChangedFilesViewModelTest {
 
     private class FakePrChangedFilesDataSource(
         private val pages: Map<Int, PrChangedFilesPage> = emptyMap(),
+        private val commitFiles: Map<String, PrChangedFilesPage> = emptyMap(),
         var errorOnPage: Map<Int, Throwable> = emptyMap(),
     ) : PrChangedFilesDataSource {
         override suspend fun fetchChangedFiles(
@@ -298,5 +343,11 @@ class PrChangedFilesViewModelTest {
             errorOnPage[page]?.let { throw it }
             return pages[page] ?: PrChangedFilesPage(files = emptyList(), hasMore = false)
         }
+
+        override suspend fun fetchCommitFiles(
+            owner: String,
+            repo: String,
+            commitSha: String,
+        ): PrChangedFilesPage = commitFiles[commitSha] ?: PrChangedFilesPage(files = emptyList(), hasMore = false)
     }
 }

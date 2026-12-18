@@ -16,6 +16,7 @@ class PrChangedFilesViewModel(
     private val owner: String,
     private val repo: String,
     private val number: Int,
+    private val commitSha: String = "",
 ) : ViewModel() {
     private val _stateFlow = MutableStateFlow<UiState<PrChangedFilesUiModel>>(UiState.Loading)
     val stateFlow = _stateFlow.asStateFlow()
@@ -35,12 +36,20 @@ class PrChangedFilesViewModel(
             _stateFlow.value = UiState.Loading
             runCatching {
                 withContext(dispatchers.io) {
-                    dataSource.fetchChangedFiles(
-                        owner = owner,
-                        repo = repo,
-                        number = number,
-                        page = 1,
-                    )
+                    if (commitSha.isNotBlank()) {
+                        dataSource.fetchCommitFiles(
+                            owner = owner,
+                            repo = repo,
+                            commitSha = commitSha,
+                        )
+                    } else {
+                        dataSource.fetchChangedFiles(
+                            owner = owner,
+                            repo = repo,
+                            number = number,
+                            page = 1,
+                        )
+                    }
                 }
             }.onSuccess { pageResult ->
                 if (pageResult.files.isEmpty()) {
