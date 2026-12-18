@@ -4,6 +4,7 @@ import android.util.Log
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.okHttpClient
 import com.hoppers.networkmodule.AuthManager
+import com.hoppers.networkmodule.BuildConfig
 import com.hoppers.networkmodule.LogoutReason
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
@@ -35,7 +36,12 @@ private const val GRAPHQL_TIMEOUT_SECONDS = 30L
 
 
 val loggingInterceptor = HttpLoggingInterceptor().apply {
-    level = HttpLoggingInterceptor.Level.BODY
+    redactHeader("Authorization")
+    level = if (BuildConfig.DEBUG) {
+        HttpLoggingInterceptor.Level.BODY
+    } else {
+        HttpLoggingInterceptor.Level.NONE
+    }
 }
 val apolloClient = ApolloClient.Builder()
     .serverUrl("https://api.github.com/graphql")
@@ -103,18 +109,23 @@ val ktorHttpClient = HttpClient(Android) {
 
 
     }
-    install(Logging) {
-        logger = object : Logger {
-            override fun log(message: String) {
-                Log.v("Logger Ktor =>", message)
+    if (BuildConfig.DEBUG) {
+        install(Logging) {
+            logger = object : Logger {
+                override fun log(message: String) {
+                    Log.v("Logger Ktor =>", message)
+                }
             }
+            level = LogLevel.BODY
+            sanitizeHeader { header -> header.equals(HttpHeaders.Authorization, ignoreCase = true) }
         }
-        level = LogLevel.ALL
     }
 
     install(ResponseObserver) {
         onResponse { response ->
-            Log.d("HTTP status:", "${response.status.value}")
+            if (BuildConfig.DEBUG) {
+                Log.d("HTTP status:", "${response.status.value}")
+            }
             if (response.status.value == 401 && !AuthManager.getAccessToken().isNullOrBlank()) {
                 AuthManager.logout(LogoutReason.SESSION_EXPIRED)
             }

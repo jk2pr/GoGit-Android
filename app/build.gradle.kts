@@ -38,7 +38,7 @@ android {
     defaultConfig {
         applicationId = "com.jk.gogit"
         minSdk = 29
-        targetSdk = 36 // Updated from 34
+        targetSdk = 37
         versionCode = 11
         versionName = "1.0"
 
