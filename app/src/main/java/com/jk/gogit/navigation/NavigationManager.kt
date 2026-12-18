@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -34,7 +35,16 @@ fun Start() {
     val navController = LocalNavController.current
     val startDestination: AppRoute =
         if (AuthManager.getAccessToken().isNullOrEmpty()) AppRoute.Login else AppRoute.Home
-
+    LaunchedEffect(navController) {
+        AuthManager.logoutEvents.collect {
+            navController.navigate(AppRoute.Login) {
+                popUpTo(navController.graph.id) {
+                    inclusive = true
+                }
+                launchSingleTop = true
+            }
+        }
+    }
     NavHost(
         navController = navController,
         modifier =
@@ -56,10 +66,10 @@ fun Start() {
                 initialFilter = route.initialFilter,
                 currentBackStackEntry = backStackEntry,
                 onNeedsParentRefresh = {
-                    navController
-                        .parentBackStackEntry(backStackEntry)
-                        ?.savedStateHandle
-                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                    navController.parentBackStackEntry(backStackEntry)?.savedStateHandle?.set(
+                        NavigationArgs.NEEDS_REFRESH,
+                        true,
+                    )
                 },
             )
         }
@@ -108,10 +118,10 @@ fun Start() {
                 isPullRequest = route.isPullRequest,
                 currentBackStackEntry = backStackEntry,
                 onNeedsParentRefresh = {
-                    navController
-                        .parentBackStackEntry(backStackEntry)
-                        ?.savedStateHandle
-                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                    navController.parentBackStackEntry(backStackEntry)?.savedStateHandle?.set(
+                        NavigationArgs.NEEDS_REFRESH,
+                        true,
+                    )
                 },
             )
         }
@@ -158,10 +168,10 @@ fun Start() {
                 isPullRequest = route.isPullRequest,
                 currentBackStackEntry = backStackEntry,
                 onNeedsParentRefresh = {
-                    navController
-                        .parentBackStackEntry(backStackEntry)
-                        ?.savedStateHandle
-                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                    navController.parentBackStackEntry(backStackEntry)?.savedStateHandle?.set(
+                        NavigationArgs.NEEDS_REFRESH,
+                        true,
+                    )
                 },
             )
         }
@@ -183,10 +193,10 @@ fun Start() {
                 initialHeadBranch = route.initialHeadBranch,
                 initialLinkedIssueNumber = route.initialLinkedIssueNumber,
                 onPullRequestCreated = {
-                    navController
-                        .parentBackStackEntry(backStackEntry)
-                        ?.savedStateHandle
-                        ?.set(NavigationArgs.NEEDS_REFRESH, true)
+                    navController.parentBackStackEntry(backStackEntry)?.savedStateHandle?.set(
+                        NavigationArgs.NEEDS_REFRESH,
+                        true,
+                    )
                 },
             )
         }

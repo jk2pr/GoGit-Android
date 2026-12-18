@@ -9,26 +9,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.hoppers.networkmodule.AuthManager
+import com.hoppers.networkmodule.LogoutReason
 import com.jk.gogit.UiState
 import com.jk.gogit.components.ComposeLocalWrapper
+import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
+import com.jk.gogit.components.SignOutConfirmationDialog
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.overview.OverViewTab
 import com.jk.gogit.overview.model.OverViewTabData
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -37,10 +48,26 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun UserProfileScreen(login: String = AuthManager.getLogin().orEmpty()) {
     val localNavController = LocalNavController.current
-    val resolvedLogin = login.ifBlank { AuthManager.getLogin().orEmpty() }
+    val currentSessionLogin = AuthManager.getLogin().orEmpty()
+    val resolvedLogin = login.ifBlank { currentSessionLogin }
+    val isOwnProfile =
+        currentSessionLogin.isNotBlank() &&
+            resolvedLogin.equals(currentSessionLogin, ignoreCase = true)
     val viewModel = koinViewModel<UserProfileViewModel>(parameters = { parametersOf(resolvedLogin) })
     val scrollState = rememberScrollState()
     val title = remember { mutableStateOf("") }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        SignOutConfirmationDialog(
+            login = currentSessionLogin,
+            onConfirm = {
+                showSignOutDialog = false
+                AuthManager.logout(LogoutReason.USER_REQUESTED)
+            },
+            onDismiss = { showSignOutDialog = false },
+        )
+    }
 
     Page(
         title = {
@@ -52,6 +79,22 @@ fun UserProfileScreen(login: String = AuthManager.getLogin().orEmpty()) {
                 )
             }
         },
+        menuItems =
+            if (isOwnProfile) {
+                listOf(
+                    DropdownMenuItemContent {
+                        IconButton(onClick = { showSignOutDialog = true }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "Sign out",
+                                tint = MaterialTheme.primerColors.fgClosed,
+                            )
+                        }
+                    },
+                )
+            } else {
+                emptyList()
+            },
     ) {
         when (val result = viewModel.feedStateFlow.collectAsState().value) {
             is UiState.Loading ->

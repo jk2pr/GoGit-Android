@@ -4,6 +4,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
+import com.google.firebase.auth.AuthResult
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.OAuthCredential
 import com.google.firebase.auth.OAuthProvider
@@ -54,9 +55,8 @@ class AuthViewModel : ViewModel() {
 
         val pendingResultTask = firebaseAuth.pendingAuthResult
         pendingResultTask
-            ?.addOnSuccessListener {
-                _authenticationState.value =
-                    AuthenticationState.Authenticated(it.user?.providerData?.first())
+            ?.addOnSuccessListener { authResult ->
+                handleAuthSuccess(authResult)
             }?.addOnFailureListener { exception ->
                 Log.e("AuthViewModel", "Pending auth failed", exception)
                 _authenticationState.value =
@@ -75,44 +75,7 @@ class AuthViewModel : ViewModel() {
             firebaseAuth
                 .startActivityForSignInWithProvider(activity, provider.build())
                 .addOnSuccessListener { authResult ->
-                    try {
-                        val profileData = authResult.additionalUserInfo?.profile
-                        val avatarUrl = profileData?.get("avatar_url")?.toString().orEmpty()
-                        val login = profileData?.get("login")?.toString().orEmpty()
-
-                        val userProfile: UserProfile =
-                            try {
-                                val mappedProfileData = profileData?.mapValues { it.value.toString() }
-                                val j =
-                                    Json {
-                                        ignoreUnknownKeys = true
-                                        coerceInputValues = true
-                                    }
-                                val jsonString = j.encodeToString(mappedProfileData)
-                                j.decodeFromString<UserProfile>(jsonString)
-                            } catch (e: Exception) {
-                                Log.w("AuthViewModel", "Failed to deserialize full UserProfile", e)
-                                UserProfile(avatarUrl = avatarUrl, login = login)
-                            }
-
-                        _authenticationState.value =
-                            AuthenticationState.Authenticated(profile = userProfile)
-
-                        val accessToken = (authResult.credential as? OAuthCredential)?.accessToken
-                        if (!accessToken.isNullOrBlank()) {
-                            AuthManager.saveAccessToken(
-                                token = accessToken,
-                                avatarUrl = userProfile.avatarUrl.orEmpty().ifEmpty { avatarUrl },
-                                login = userProfile.login.orEmpty().ifEmpty { login },
-                            )
-                        }
-                    } catch (e: Exception) {
-                        Log.e("AuthViewModel", "Error handling sign-in success result", e)
-                        _authenticationState.value =
-                            AuthenticationState.AuthenticationFailed(
-                                e.localizedMessage ?: "Failed to process authentication credentials",
-                            )
-                    }
+                    handleAuthSuccess(authResult)
                 }.addOnFailureListener { exception ->
                     Log.e("AuthViewModel", "Firebase sign-in with provider failed", exception)
                     _authenticationState.value =
@@ -120,6 +83,47 @@ class AuthViewModel : ViewModel() {
                             exception.localizedMessage ?: exception.message ?: "Authentication failed",
                         )
                 }
+        }
+    }
+
+    private fun handleAuthSuccess(authResult: AuthResult) {
+        try {
+            val profileData = authResult.additionalUserInfo?.profile
+            val avatarUrl = profileData?.get("avatar_url")?.toString().orEmpty()
+            val login = profileData?.get("login")?.toString().orEmpty()
+
+            val userProfile: UserProfile =
+                try {
+                    val mappedProfileData = profileData?.mapValues { it.value.toString() }
+                    val j =
+                        Json {
+                            ignoreUnknownKeys = true
+                            coerceInputValues = true
+                        }
+                    val jsonString = j.encodeToString(mappedProfileData)
+                    j.decodeFromString<UserProfile>(jsonString)
+                } catch (e: Exception) {
+                    Log.w("AuthViewModel", "Failed to deserialize full UserProfile", e)
+                    UserProfile(avatarUrl = avatarUrl, login = login)
+                }
+
+            val accessToken = (authResult.credential as? OAuthCredential)?.accessToken
+            if (!accessToken.isNullOrBlank()) {
+                AuthManager.saveAccessToken(
+                    token = accessToken,
+                    avatarUrl = userProfile.avatarUrl.orEmpty().ifEmpty { avatarUrl },
+                    login = userProfile.login.orEmpty().ifEmpty { login },
+                )
+            }
+
+            _authenticationState.value =
+                AuthenticationState.Authenticated(profile = userProfile)
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "Error handling sign-in success result", e)
+            _authenticationState.value =
+                AuthenticationState.AuthenticationFailed(
+                    e.localizedMessage ?: "Failed to process authentication credentials",
+                )
         }
     }
 
