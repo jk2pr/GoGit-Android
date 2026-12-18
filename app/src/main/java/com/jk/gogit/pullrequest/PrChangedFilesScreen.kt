@@ -61,6 +61,7 @@ import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -261,13 +262,13 @@ private fun ChangedFilesSummaryCard(
                     Text(
                         text = "+$totalAdditions",
                         style = MaterialTheme.typography.labelMedium,
-                        color = GREEN_500,
+                        color = MaterialTheme.primerColors.fgOpen,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         text = "-$totalDeletions",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFB3261E),
+                        color = MaterialTheme.primerColors.fgClosed,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -319,12 +320,12 @@ private fun PrChangedFileCard(
                         Text(
                             text = "+${file.additions}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = GREEN_500,
+                            color = MaterialTheme.primerColors.fgOpen,
                         )
                         Text(
                             text = "-${file.deletions}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFB3261E),
+                            color = MaterialTheme.primerColors.fgClosed,
                         )
                     }
                 }
@@ -363,17 +364,26 @@ private fun PrChangedFileCard(
 
 @Composable
 private fun FileChangeStatusBadge(status: PrFileChangeStatus) {
+    val primerColors = MaterialTheme.primerColors
     val color =
         when (status) {
-            PrFileChangeStatus.ADDED -> GREEN_500
-            PrFileChangeStatus.MODIFIED -> Color(0xFF9A6700)
-            PrFileChangeStatus.REMOVED -> Color(0xFFB3261E)
-            PrFileChangeStatus.RENAMED -> MAGENTA_500
+            PrFileChangeStatus.ADDED -> primerColors.fgOpen
+            PrFileChangeStatus.MODIFIED -> primerColors.fgAttention
+            PrFileChangeStatus.REMOVED -> primerColors.fgClosed
+            PrFileChangeStatus.RENAMED -> primerColors.fgDone
             PrFileChangeStatus.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val containerColor =
+        when (status) {
+            PrFileChangeStatus.ADDED -> primerColors.bgOpenMuted
+            PrFileChangeStatus.MODIFIED -> primerColors.bgAttentionMuted
+            PrFileChangeStatus.REMOVED -> primerColors.bgClosedMuted
+            PrFileChangeStatus.RENAMED -> primerColors.bgDoneMuted
+            PrFileChangeStatus.OTHER -> primerColors.bgNeutralMuted
         }
 
     Surface(
-        color = color.copy(alpha = 0.14f),
+        color = containerColor,
         shape = RoundedCornerShape(6.dp),
     ) {
         Text(
@@ -434,18 +444,19 @@ private fun DiffPatchBlock(diffLines: List<DiffLine>) {
 
 @Composable
 private fun DiffLineRow(line: DiffLine) {
+    val primerColors = MaterialTheme.primerColors
     val backgroundColor =
         when (line.type) {
-            DiffLineType.HUNK_HEADER -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            DiffLineType.ADDED -> GREEN_500.copy(alpha = 0.14f)
-            DiffLineType.REMOVED -> Color(0xFFB3261E).copy(alpha = 0.14f)
+            DiffLineType.HUNK_HEADER -> primerColors.bgAccentMuted
+            DiffLineType.ADDED -> primerColors.bgOpenMuted
+            DiffLineType.REMOVED -> primerColors.bgClosedMuted
             DiffLineType.CONTEXT -> Color.Transparent
         }
     val textColor =
         when (line.type) {
-            DiffLineType.HUNK_HEADER -> MaterialTheme.colorScheme.primary
-            DiffLineType.ADDED -> GREEN_500
-            DiffLineType.REMOVED -> Color(0xFFB3261E)
+            DiffLineType.HUNK_HEADER -> primerColors.fgAccent
+            DiffLineType.ADDED -> primerColors.fgOpen
+            DiffLineType.REMOVED -> primerColors.fgClosed
             DiffLineType.CONTEXT -> MaterialTheme.colorScheme.onSurface
         }
     val oldNum = line.oldLineNumber?.toString()?.padStart(4) ?: "    "

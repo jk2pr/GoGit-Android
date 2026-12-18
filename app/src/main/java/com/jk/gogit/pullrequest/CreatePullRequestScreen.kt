@@ -98,6 +98,7 @@ import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -809,7 +810,7 @@ private fun ComparisonSummaryCard(comparison: BranchComparisonUiModel) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = GREEN_500,
+                    tint = MaterialTheme.primerColors.fgOpen,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -1216,10 +1217,11 @@ private fun PullRequestDevelopmentCard(
                     ) {
                         sortedSelectedNumbers.forEach { issueNumber ->
                             val issue = issuesByNumber[issueNumber]
+                            val primerColors = MaterialTheme.primerColors
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = GREEN_500.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, GREEN_500.copy(alpha = 0.35f)),
+                                color = primerColors.bgOpenMuted,
+                                border = BorderStroke(1.dp, primerColors.fgOpen.copy(alpha = 0.35f)),
                             ) {
                                 Row(
                                     modifier =
@@ -1235,7 +1237,7 @@ private fun PullRequestDevelopmentCard(
                                     Icon(
                                         painter = painterResource(id = R.drawable.issue_opened_16),
                                         contentDescription = null,
-                                        tint = GREEN_500,
+                                        tint = primerColors.fgOpen,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
@@ -2277,7 +2279,7 @@ private fun ClosingIssuePickerSheet(
                             Icon(
                                 painter = painterResource(id = R.drawable.issue_opened_16),
                                 contentDescription = "Open issue",
-                                tint = GREEN_500,
+                                tint = MaterialTheme.primerColors.fgOpen,
                                 modifier = Modifier.size(18.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {

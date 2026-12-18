@@ -8,6 +8,9 @@ query GetRepositoryTree($owner: String!, $repo: String!, $ref: String!) {
                     object {
                         ... on Blob {
                             text
+                            isBinary
+                            isTruncated
+                            byteSize
                         }
                     }
                 }

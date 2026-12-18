@@ -60,12 +60,11 @@ import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.components.localproviders.LocalSnackBarHostState
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
-import com.jk.gogit.pullrequest.GREEN_500
 import com.jk.gogit.pullrequest.IssuePrState
-import com.jk.gogit.pullrequest.MAGENTA_500
 import com.jk.gogit.pullrequest.PrCheckStatus
 import com.jk.gogit.pullrequest.PrReviewDecision
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -341,17 +340,18 @@ internal fun MyWorkListRow(
                 R.drawable.issue_closed_svgrepo_com
             }
         }
+    val primerColors = MaterialTheme.primerColors
     val iconTint =
         if (item.isPullRequest) {
             when (item.state) {
-                IssuePrState.OPEN -> GREEN_500
-                IssuePrState.MERGED -> MAGENTA_500
-                IssuePrState.CLOSED -> Color.Red
+                IssuePrState.OPEN -> primerColors.fgOpen
+                IssuePrState.MERGED -> primerColors.fgDone
+                IssuePrState.CLOSED -> primerColors.fgClosed
             }
         } else if (item.state == IssuePrState.OPEN) {
-            GREEN_500
+            primerColors.fgOpen
         } else {
-            MAGENTA_500
+            primerColors.fgDone
         }
 
     Row(
@@ -447,39 +447,45 @@ internal fun MyWorkListRow(
 
 @Composable
 private fun MyWorkStatusBadge(item: MyWorkListItem) {
+    val primerColors = MaterialTheme.primerColors
     val label: String?
     val containerColor: Color
     val contentColor: Color
     when {
         item.isPullRequest && item.state == IssuePrState.OPEN && item.isDraft -> {
             label = "Draft"
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            containerColor = primerColors.bgNeutralMuted
+            contentColor = primerColors.fgMuted
         }
         item.reviewDecision == PrReviewDecision.APPROVED -> {
             label = "Approved"
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            containerColor = primerColors.bgOpenMuted
+            contentColor = primerColors.fgOpen
         }
         item.reviewDecision == PrReviewDecision.CHANGES_REQUESTED -> {
             label = "Changes requested"
-            containerColor = MaterialTheme.colorScheme.errorContainer
-            contentColor = MaterialTheme.colorScheme.onErrorContainer
+            containerColor = primerColors.bgClosedMuted
+            contentColor = primerColors.fgClosed
         }
         item.reviewDecision == PrReviewDecision.REVIEW_REQUIRED -> {
             label = "Review required"
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            containerColor = primerColors.bgAttentionMuted
+            contentColor = primerColors.fgAttention
         }
         item.state == IssuePrState.MERGED -> {
             label = "Merged"
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+            containerColor = primerColors.bgDoneMuted
+            contentColor = primerColors.fgDone
         }
         item.state == IssuePrState.CLOSED -> {
             label = "Closed"
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            if (item.isPullRequest) {
+                containerColor = primerColors.bgClosedMuted
+                contentColor = primerColors.fgClosed
+            } else {
+                containerColor = primerColors.bgDoneMuted
+                contentColor = primerColors.fgDone
+            }
         }
         else -> {
             label = null
@@ -506,92 +512,100 @@ private fun MyWorkStatusBadge(item: MyWorkListItem) {
 
 @Composable
 internal fun CheckStatusSmallIcon(status: PrCheckStatus) {
+    val primerColors = MaterialTheme.primerColors
     when (status) {
         PrCheckStatus.PASSED ->
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = "Checks passed",
-                tint = GREEN_500,
+                tint = primerColors.fgOpen,
                 modifier = Modifier.size(14.dp),
             )
         PrCheckStatus.FAILED ->
             Icon(
                 imageVector = Icons.Default.Cancel,
                 contentDescription = "Checks failed",
-                tint = MaterialTheme.colorScheme.error,
+                tint = primerColors.fgClosed,
                 modifier = Modifier.size(14.dp),
             )
         PrCheckStatus.PENDING ->
             Icon(
                 imageVector = Icons.Default.Schedule,
                 contentDescription = "Checks pending",
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = primerColors.fgAttention,
                 modifier = Modifier.size(14.dp),
             )
         PrCheckStatus.NEUTRAL -> Unit
     }
 }
 
-@Preview(showBackground = true)
+@Preview(name = "Light", showBackground = true)
+@Preview(
+    name = "Dark",
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true,
+)
 @Composable
 private fun MyWorkListContentPreview() {
     GoGitTheme {
-        Column {
-            MyWorkFilterBar(
-                isPullRequest = true,
-                selectedFilter = MyWorkFilter.REVIEW_REQUESTED,
-                selectedState = MyWorkStateFilter.OPEN,
-                onSelectFilter = {},
-                onSelectState = {},
-            )
-            HorizontalDivider()
-            MyWorkListContent(
-                listState =
-                    UiState.Content(
-                        MyWorkListUiModel(
-                            items =
-                                listOf(
-                                    MyWorkListItem(
-                                        owner = "jk2pr",
-                                        repoName = "GoGit-Android",
-                                        nameWithOwner = "jk2pr/GoGit-Android",
-                                        number = 49,
-                                        title = "feat: Replace passive home feed with actionable dashboard",
-                                        isPullRequest = true,
-                                        state = IssuePrState.OPEN,
-                                        authorLogin = "jk2pr",
-                                        updatedAt = "10 minutes ago",
-                                        commentsCount = 3,
-                                        reviewDecision = PrReviewDecision.APPROVED,
-                                        checkStatus = PrCheckStatus.PASSED,
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column {
+                MyWorkFilterBar(
+                    isPullRequest = true,
+                    selectedFilter = MyWorkFilter.REVIEW_REQUESTED,
+                    selectedState = MyWorkStateFilter.OPEN,
+                    onSelectFilter = {},
+                    onSelectState = {},
+                )
+                HorizontalDivider()
+                MyWorkListContent(
+                    listState =
+                        UiState.Content(
+                            MyWorkListUiModel(
+                                items =
+                                    listOf(
+                                        MyWorkListItem(
+                                            owner = "jk2pr",
+                                            repoName = "GoGit-Android",
+                                            nameWithOwner = "jk2pr/GoGit-Android",
+                                            number = 49,
+                                            title = "feat: Replace passive home feed with actionable dashboard",
+                                            isPullRequest = true,
+                                            state = IssuePrState.OPEN,
+                                            authorLogin = "jk2pr",
+                                            updatedAt = "10 minutes ago",
+                                            commentsCount = 3,
+                                            reviewDecision = PrReviewDecision.APPROVED,
+                                            checkStatus = PrCheckStatus.PASSED,
+                                        ),
+                                        MyWorkListItem(
+                                            owner = "jk2pr",
+                                            repoName = "GoGit-Android",
+                                            nameWithOwner = "jk2pr/GoGit-Android",
+                                            number = 47,
+                                            title = "fix: Handle offline error on commit diff screen",
+                                            isPullRequest = true,
+                                            state = IssuePrState.OPEN,
+                                            isDraft = true,
+                                            authorLogin = "octocat",
+                                            updatedAt = "Yesterday",
+                                            commentsCount = 1,
+                                            checkStatus = PrCheckStatus.PENDING,
+                                        ),
                                     ),
-                                    MyWorkListItem(
-                                        owner = "jk2pr",
-                                        repoName = "GoGit-Android",
-                                        nameWithOwner = "jk2pr/GoGit-Android",
-                                        number = 47,
-                                        title = "fix: Handle offline error on commit diff screen",
-                                        isPullRequest = true,
-                                        state = IssuePrState.OPEN,
-                                        isDraft = true,
-                                        authorLogin = "octocat",
-                                        updatedAt = "Yesterday",
-                                        commentsCount = 1,
-                                        checkStatus = PrCheckStatus.PENDING,
-                                    ),
-                                ),
-                            totalCount = 2,
-                            hasNextPage = false,
-                            endCursor = null,
+                                totalCount = 2,
+                                hasNextPage = false,
+                                endCursor = null,
+                            ),
                         ),
-                    ),
-                isPullRequest = true,
-                selectedFilter = MyWorkFilter.REVIEW_REQUESTED,
-                selectedState = MyWorkStateFilter.OPEN,
-                onRetry = {},
-                onLoadMore = {},
-                onItemClick = {},
-            )
+                    isPullRequest = true,
+                    selectedFilter = MyWorkFilter.REVIEW_REQUESTED,
+                    selectedState = MyWorkStateFilter.OPEN,
+                    onRetry = {},
+                    onLoadMore = {},
+                    onItemClick = {},
+                )
+            }
         }
     }
 }

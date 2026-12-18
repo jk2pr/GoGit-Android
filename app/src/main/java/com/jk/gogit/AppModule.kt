@@ -36,6 +36,9 @@ import com.jk.gogit.repositorydetails.RepoDetailViewModel
 import com.jk.gogit.repositorydetails.commits.CommitListDataSource
 import com.jk.gogit.repositorydetails.commits.CommitListExecutor
 import com.jk.gogit.repositorydetails.commits.CommitListViewModel
+import com.jk.gogit.repositorydetails.tree.FileContentDataSource
+import com.jk.gogit.repositorydetails.tree.FileContentExecutor
+import com.jk.gogit.repositorydetails.tree.FileContentViewModel
 import com.jk.gogit.repositorydetails.tree.RepoTreeExecutor
 import com.jk.gogit.repositorydetails.tree.RepoTreeViewModel
 import com.jk.gogit.search.SearchExecutor
@@ -56,6 +59,7 @@ val appModule =
         single<MyWorkListDataSource> { MyWorkListExecutor(get()) }
         single<RepoExecutor> { RepoExecutor(get()) }
         single<RepoTreeExecutor> { RepoTreeExecutor(get()) }
+        single<FileContentDataSource> { FileContentExecutor(get()) }
         single<SearchExecutor> { SearchExecutor(get()) }
         single<UserListExecutor> { UserListExecutor(get()) }
         single<RepoDetailExecutor> { RepoDetailExecutor(get()) }
@@ -117,6 +121,17 @@ val appModule =
                 login = params.get(),
                 repo = params.get(),
                 basePath = params.get(),
+            )
+        }
+        viewModel { params ->
+            FileContentViewModel(
+                dataSource = get(),
+                dispatchers = get(),
+                owner = params.getOrNull(),
+                repo = params.getOrNull(),
+                refPath = params.get(),
+                fileName = params.get(),
+                contentKey = params.get(),
             )
         }
         viewModel { params ->

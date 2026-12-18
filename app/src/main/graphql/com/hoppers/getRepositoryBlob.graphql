@@ -1,0 +1,12 @@
+query GetRepositoryBlob($owner: String!, $repo: String!, $ref: String!) {
+    repository(owner: $owner, name: $repo) {
+        object(expression: $ref) {
+            ... on Blob {
+                text
+                isBinary
+                isTruncated
+                byteSize
+            }
+        }
+    }
+}

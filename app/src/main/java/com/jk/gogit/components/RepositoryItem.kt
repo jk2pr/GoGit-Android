@@ -7,20 +7,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.toColorInt
 import com.hoppers.fragment.Repos
 import com.jk.gogit.R
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
+import com.jk.gogit.ui.theme.primerColors
 
 @Composable
 fun RepositoryItem(repo: Repos) {
@@ -85,12 +85,13 @@ fun RepositoryItem(repo: Repos) {
             ) {
                 IconWithText(
                     res = R.drawable.baseline_star_24,
-                    tint = Color("#FFA500".toColorInt()),
+                    tint = MaterialTheme.primerColors.star,
                     text = repo.stargazerCount.toString(),
                 )
 
                 IconWithText(
                     res = R.drawable.baseline_fork_left_24,
+                    tint = LocalContentColor.current,
                     text = repo.forkCount.toString(),
                 )
             }

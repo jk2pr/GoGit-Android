@@ -70,10 +70,9 @@ import com.jk.gogit.extensions.formatNumber
 import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
-import com.jk.gogit.pullrequest.GREEN_500
-import com.jk.gogit.pullrequest.MAGENTA_500
 import com.jk.gogit.pullrequest.PrCheckStatus
 import com.jk.gogit.ui.theme.GoGitTheme
+import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -319,10 +318,11 @@ private fun MyWorkSection(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
+        val primerColors = MaterialTheme.primerColors
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
             MyWorkShortcutRow(
                 icon = ImageVector.vectorResource(R.drawable.issue_opened_16),
-                iconTint = GREEN_500,
+                iconTint = primerColors.fgOpen,
                 label = "Issues",
                 subtitle = "Open issues involving you",
                 count = summary.openIssuesCount,
@@ -331,7 +331,7 @@ private fun MyWorkSection(
             HorizontalDivider()
             MyWorkShortcutRow(
                 icon = ImageVector.vectorResource(R.drawable.git_pull_request_merge),
-                iconTint = MAGENTA_500,
+                iconTint = primerColors.fgDone,
                 label = "Pull Requests",
                 subtitle =
                     if (summary.reviewRequestedCount > 0) {
@@ -345,7 +345,7 @@ private fun MyWorkSection(
             HorizontalDivider()
             MyWorkShortcutRow(
                 icon = ImageVector.vectorResource(R.drawable.git_repository_line_1),
-                iconTint = MaterialTheme.colorScheme.primary,
+                iconTint = primerColors.fgAccent,
                 label = "Repositories",
                 subtitle = "Your repositories",
                 count = summary.repositoriesCount,
@@ -354,7 +354,7 @@ private fun MyWorkSection(
             HorizontalDivider()
             MyWorkShortcutRow(
                 icon = ImageVector.vectorResource(R.drawable.baseline_star_24),
-                iconTint = "#FFA500".toColor(),
+                iconTint = primerColors.star,
                 label = "Starred",
                 subtitle = "Saved repositories",
                 count = summary.starredCount,
@@ -518,14 +518,15 @@ private fun HomeAttentionRow(
         } else {
             R.drawable.issue_opened_16
         }
+    val primerColors = MaterialTheme.primerColors
     val iconTint =
         when (item.kind) {
-            HomeAttentionKind.REVIEW_REQUESTED -> MaterialTheme.colorScheme.primary
-            HomeAttentionKind.READY_TO_MERGE -> GREEN_500
-            HomeAttentionKind.CHANGES_REQUESTED -> MaterialTheme.colorScheme.error
+            HomeAttentionKind.REVIEW_REQUESTED -> primerColors.fgAccent
+            HomeAttentionKind.READY_TO_MERGE -> primerColors.fgOpen
+            HomeAttentionKind.CHANGES_REQUESTED -> primerColors.fgClosed
             HomeAttentionKind.OPEN_PR,
             HomeAttentionKind.OPEN_ISSUE,
-            -> GREEN_500
+            -> primerColors.fgOpen
         }
 
     Row(
@@ -621,28 +622,29 @@ private fun HomeAttentionRow(
 
 @Composable
 private fun AttentionStatusBadge(item: HomeAttentionItem) {
+    val primerColors = MaterialTheme.primerColors
     val containerColor: Color
     val contentColor: Color
     when {
         item.isPullRequest && item.isDraft -> {
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            containerColor = primerColors.bgNeutralMuted
+            contentColor = primerColors.fgMuted
         }
         item.kind == HomeAttentionKind.REVIEW_REQUESTED -> {
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            containerColor = primerColors.bgAccentMuted
+            contentColor = primerColors.fgAccent
         }
         item.kind == HomeAttentionKind.READY_TO_MERGE -> {
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+            containerColor = primerColors.bgOpenMuted
+            contentColor = primerColors.fgOpen
         }
         item.kind == HomeAttentionKind.CHANGES_REQUESTED -> {
-            containerColor = MaterialTheme.colorScheme.errorContainer
-            contentColor = MaterialTheme.colorScheme.onErrorContainer
+            containerColor = primerColors.bgClosedMuted
+            contentColor = primerColors.fgClosed
         }
         else -> {
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            containerColor = primerColors.bgNeutralMuted
+            contentColor = MaterialTheme.colorScheme.onSurface
         }
     }
 
@@ -855,97 +857,104 @@ private fun FollowingActivityEntryCard(onClick: () -> Unit) {
     }
 }
 
-@Preview(showBackground = true)
+@Preview(name = "Light", showBackground = true)
+@Preview(
+    name = "Dark",
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true,
+)
 @Composable
 private fun HomeDashboardContentPreview() {
     GoGitTheme {
-        HomeDashboardContent(
-            dashboard =
-                HomeDashboardUiModel(
-                    viewerLogin = "jk2pr",
-                    viewerAvatarUrl = "",
-                    workSummary =
-                        HomeWorkSummary(
-                            openIssuesCount = 4,
-                            openPullRequestsCount = 3,
-                            reviewRequestedCount = 2,
-                            repositoriesCount = 42,
-                            starredCount = 18,
-                        ),
-                    attentionItems =
-                        listOf(
-                            HomeAttentionItem(
-                                owner = "jk2pr",
-                                repoName = "GoGit-Android",
-                                nameWithOwner = "jk2pr/GoGit-Android",
-                                number = 49,
-                                title = "feat: Replace passive home feed with actionable dashboard",
-                                isPullRequest = true,
-                                kind = HomeAttentionKind.REVIEW_REQUESTED,
-                                authorLogin = "octocat",
-                                updatedAt = "12 minutes ago",
-                                commentsCount = 3,
-                                checkStatus = PrCheckStatus.PASSED,
+        Surface(color = MaterialTheme.colorScheme.background) {
+            HomeDashboardContent(
+                dashboard =
+                    HomeDashboardUiModel(
+                        viewerLogin = "jk2pr",
+                        viewerAvatarUrl = "",
+                        workSummary =
+                            HomeWorkSummary(
+                                openIssuesCount = 4,
+                                openPullRequestsCount = 3,
+                                reviewRequestedCount = 2,
+                                repositoriesCount = 42,
+                                starredCount = 18,
                             ),
-                            HomeAttentionItem(
-                                owner = "jk2pr",
-                                repoName = "GoGit-Android",
-                                nameWithOwner = "jk2pr/GoGit-Android",
-                                number = 46,
-                                title = "fix: Handle offline retry on commit list screen",
-                                isPullRequest = true,
-                                kind = HomeAttentionKind.READY_TO_MERGE,
-                                authorLogin = "jk2pr",
-                                updatedAt = "Yesterday",
-                                commentsCount = 1,
-                                checkStatus = PrCheckStatus.PASSED,
+                        attentionItems =
+                            listOf(
+                                HomeAttentionItem(
+                                    owner = "jk2pr",
+                                    repoName = "GoGit-Android",
+                                    nameWithOwner = "jk2pr/GoGit-Android",
+                                    number = 49,
+                                    title = "feat: Replace passive home feed with actionable dashboard",
+                                    isPullRequest = true,
+                                    kind = HomeAttentionKind.REVIEW_REQUESTED,
+                                    authorLogin = "octocat",
+                                    updatedAt = "12 minutes ago",
+                                    commentsCount = 3,
+                                    checkStatus = PrCheckStatus.PASSED,
+                                ),
+                                HomeAttentionItem(
+                                    owner = "jk2pr",
+                                    repoName = "GoGit-Android",
+                                    nameWithOwner = "jk2pr/GoGit-Android",
+                                    number = 46,
+                                    title = "fix: Handle offline retry on commit list screen",
+                                    isPullRequest = true,
+                                    kind = HomeAttentionKind.READY_TO_MERGE,
+                                    authorLogin = "jk2pr",
+                                    updatedAt = "Yesterday",
+                                    commentsCount = 1,
+                                    checkStatus = PrCheckStatus.PASSED,
+                                ),
+                                HomeAttentionItem(
+                                    owner = "jk2pr",
+                                    repoName = "GoGit-Android",
+                                    nameWithOwner = "jk2pr/GoGit-Android",
+                                    number = 31,
+                                    title = "Add cross-repository issues and PRs inbox",
+                                    isPullRequest = false,
+                                    kind = HomeAttentionKind.OPEN_ISSUE,
+                                    authorLogin = "jk2pr",
+                                    updatedAt = "2 days ago",
+                                    commentsCount = 2,
+                                ),
                             ),
-                            HomeAttentionItem(
-                                owner = "jk2pr",
-                                repoName = "GoGit-Android",
-                                nameWithOwner = "jk2pr/GoGit-Android",
-                                number = 31,
-                                title = "Add cross-repository issues and PRs inbox",
-                                isPullRequest = false,
-                                kind = HomeAttentionKind.OPEN_ISSUE,
-                                authorLogin = "jk2pr",
-                                updatedAt = "2 days ago",
-                                commentsCount = 2,
+                        recentRepositories =
+                            listOf(
+                                HomeRecentRepoItem(
+                                    owner = "jk2pr",
+                                    name = "GoGit-Android",
+                                    nameWithOwner = "jk2pr/GoGit-Android",
+                                    isPrivate = false,
+                                    primaryLanguageName = "Kotlin",
+                                    primaryLanguageColor = "#A97BFF",
+                                    stargazerCount = 12,
+                                    openPullRequestsCount = 2,
+                                    updatedAt = "12 minutes ago",
+                                ),
+                                HomeRecentRepoItem(
+                                    owner = "jk2pr",
+                                    name = "network-kmp",
+                                    nameWithOwner = "jk2pr/network-kmp",
+                                    isPrivate = true,
+                                    primaryLanguageName = "Kotlin",
+                                    primaryLanguageColor = "#A97BFF",
+                                    stargazerCount = 3,
+                                    openPullRequestsCount = 0,
+                                    updatedAt = "3 days ago",
+                                ),
                             ),
-                        ),
-                    recentRepositories =
-                        listOf(
-                            HomeRecentRepoItem(
-                                owner = "jk2pr",
-                                name = "GoGit-Android",
-                                nameWithOwner = "jk2pr/GoGit-Android",
-                                isPrivate = false,
-                                primaryLanguageName = "Kotlin",
-                                primaryLanguageColor = "#A97BFF",
-                                stargazerCount = 12,
-                                openPullRequestsCount = 2,
-                                updatedAt = "12 minutes ago",
-                            ),
-                            HomeRecentRepoItem(
-                                owner = "jk2pr",
-                                name = "network-kmp",
-                                nameWithOwner = "jk2pr/network-kmp",
-                                isPrivate = true,
-                                primaryLanguageName = "Kotlin",
-                                primaryLanguageColor = "#A97BFF",
-                                stargazerCount = 3,
-                                openPullRequestsCount = 0,
-                                updatedAt = "3 days ago",
-                            ),
-                        ),
-                ),
-            onOpenMyIssues = {},
-            onOpenMyPullRequests = {},
-            onOpenRepositories = {},
-            onOpenStarred = {},
-            onAttentionItemClick = {},
-            onRecentRepoClick = {},
-            onOpenFollowingActivity = {},
-        )
+                    ),
+                onOpenMyIssues = {},
+                onOpenMyPullRequests = {},
+                onOpenRepositories = {},
+                onOpenStarred = {},
+                onAttentionItemClick = {},
+                onRecentRepoClick = {},
+                onOpenFollowingActivity = {},
+            )
+        }
     }
 }
