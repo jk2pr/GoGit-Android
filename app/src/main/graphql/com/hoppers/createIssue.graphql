@@ -1,0 +1,28 @@
+mutation createIssue(
+    $repositoryId: ID!
+    $title: String!
+    $body: String
+    $assigneeIds: [ID!]
+    $labelIds: [ID!]
+    $milestoneId: ID
+    $issueTemplate: String
+) {
+    createIssue(
+        input: {
+            repositoryId: $repositoryId
+            title: $title
+            body: $body
+            assigneeIds: $assigneeIds
+            labelIds: $labelIds
+            milestoneId: $milestoneId
+            issueTemplate: $issueTemplate
+        }
+    ) {
+        issue {
+            id
+            number
+            title
+            state
+        }
+    }
+}

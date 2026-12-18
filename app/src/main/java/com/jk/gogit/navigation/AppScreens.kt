@@ -76,6 +76,12 @@ sealed interface AppRoute {
     ) : AppRoute
 
     @Serializable
+    data class CreateIssue(
+        val owner: String,
+        val repoName: String,
+    ) : AppRoute
+
+    @Serializable
     data class PrChangedFiles(
         val owner: String,
         val repoName: String,

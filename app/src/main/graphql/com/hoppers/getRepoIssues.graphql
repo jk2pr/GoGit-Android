@@ -1,5 +1,6 @@
 query getRepoIssues($owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
+        hasIssuesEnabled
         issues(
             states: [OPEN, CLOSED]
             first: 100
