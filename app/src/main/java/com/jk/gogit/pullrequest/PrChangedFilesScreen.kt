@@ -71,10 +71,12 @@ fun PrChangedFilesScreen(
     owner: String = "",
     repo: String = "",
     number: Int = 0,
+    commitSha: String = "",
+    commitTitle: String = "",
 ) {
     val viewModel =
         koinViewModel<PrChangedFilesViewModel>(
-            parameters = { parametersOf(owner, repo, number) },
+            parameters = { parametersOf(owner, repo, number, commitSha) },
         )
 
     val state by viewModel.stateFlow.collectAsState()
@@ -87,17 +89,33 @@ fun PrChangedFilesScreen(
         viewModel.clearPaginationError()
     }
 
+    val isCommitDiff = commitSha.isNotBlank()
+    val headerTitle =
+        if (isCommitDiff) {
+            "Commit ${commitSha.take(7)}"
+        } else {
+            "Files changed (#$number)"
+        }
+    val headerSubtitle =
+        if (isCommitDiff && commitTitle.isNotBlank()) {
+            commitTitle
+        } else if (owner.isNotBlank() && repo.isNotBlank()) {
+            "$owner/$repo"
+        } else {
+            ""
+        }
+
     Page(
         title = {
             Column {
                 Text(
-                    text = "Files changed (#$number)",
+                    text = headerTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (owner.isNotBlank() && repo.isNotBlank()) {
+                if (headerSubtitle.isNotBlank()) {
                     Text(
-                        text = "$owner/$repo",
+                        text = headerSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -123,7 +141,12 @@ fun PrChangedFilesScreen(
 
             is UiState.Empty ->
                 Text(
-                    text = "No changed files in this pull request.",
+                    text =
+                        if (isCommitDiff) {
+                            "No changed files in this commit."
+                        } else {
+                            "No changed files in this pull request."
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

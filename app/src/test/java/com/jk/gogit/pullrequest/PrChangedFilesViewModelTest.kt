@@ -268,6 +268,35 @@ class PrChangedFilesViewModelTest {
             assertFalse(afterSuccessPage.hasMore)
         }
 
+    @Test
+    fun `initial load with commitSha fetches commit files instead of PR files`() =
+        runTest(testDispatcher) {
+            val commitFile = sampleFile(id = "c1", filename = "CommitChange.kt", additions = 12, deletions = 3)
+            val fake =
+                FakePrChangedFilesDataSource(
+                    commitFiles = mapOf("abc1234" to PrChangedFilesPage(files = listOf(commitFile), hasMore = false)),
+                )
+
+            val viewModel =
+                PrChangedFilesViewModel(
+                    dataSource = fake,
+                    dispatchers = testDispatchers,
+                    owner = "octocat",
+                    repo = "hello-world",
+                    number = 0,
+                    commitSha = "abc1234",
+                )
+            advanceUntilIdle()
+
+            val state = viewModel.stateFlow.value
+            assertTrue(state is UiState.Content<*>)
+            val data = (state as UiState.Content<PrChangedFilesUiModel>).data
+            assertEquals(listOf(commitFile), data.files)
+            assertEquals(12, data.totalAdditions)
+            assertEquals(3, data.totalDeletions)
+            assertFalse(data.hasMore)
+        }
+
     private fun sampleFile(
         id: String,
         filename: String,
@@ -286,6 +315,7 @@ class PrChangedFilesViewModelTest {
 
     private class FakePrChangedFilesDataSource(
         private val pages: Map<Int, PrChangedFilesPage> = emptyMap(),
+        private val commitFiles: Map<String, PrChangedFilesPage> = emptyMap(),
         var errorOnPage: Map<Int, Throwable> = emptyMap(),
     ) : PrChangedFilesDataSource {
         override suspend fun fetchChangedFiles(
@@ -298,5 +328,11 @@ class PrChangedFilesViewModelTest {
             errorOnPage[page]?.let { throw it }
             return pages[page] ?: PrChangedFilesPage(files = emptyList(), hasMore = false)
         }
+
+        override suspend fun fetchCommitFiles(
+            owner: String,
+            repo: String,
+            commitSha: String,
+        ): PrChangedFilesPage = commitFiles[commitSha] ?: PrChangedFilesPage(files = emptyList(), hasMore = false)
     }
 }

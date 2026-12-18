@@ -17,6 +17,12 @@ data class PrChangedFileDto(
 )
 
 @Serializable
+data class CommitDetailDto(
+    val sha: String? = null,
+    val files: List<PrChangedFileDto> = emptyList(),
+)
+
+@Serializable
 data class GitHubErrorDto(
     val message: String? = null,
 )

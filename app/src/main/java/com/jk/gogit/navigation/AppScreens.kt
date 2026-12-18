@@ -70,6 +70,8 @@ sealed interface AppRoute {
         val owner: String,
         val repoName: String,
         val number: Int,
+        val commitSha: String = "",
+        val commitTitle: String = "",
     ) : AppRoute
 
     @Serializable
