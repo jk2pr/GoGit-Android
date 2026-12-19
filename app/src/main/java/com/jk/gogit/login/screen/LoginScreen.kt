@@ -107,7 +107,7 @@ private fun Login(authViewModel: AuthViewModel) {
     val scope = rememberCoroutineScope()
     val provider = OAuthProvider.newBuilder("github.com")
     provider.scopes = AuthRequestModel().generate().scopes
-    val privacyPolicyUrl = "https://jk2pr.github.io"
+    val privacyPolicyUrl = "https://jk2pr.github.io/GoGit-Android/privacy.html"
 
     LoginContent(
         onSignInClick = {

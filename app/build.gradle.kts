@@ -63,7 +63,8 @@ android {
     }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -139,6 +140,7 @@ dependencies {
     implementation(libs.markdown.renderer.code)
     implementation(project(":networkmodule"))
     implementation(libs.androidx.ui.text.google.fonts)
+    implementation(libs.play.review.ktx)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

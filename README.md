@@ -1,96 +1,107 @@
-# GitHub Browser App
+<div align="center">
 
-Welcome to the GitHub Browser App! This Android application allows you to browse GitHub repositories and view detailed information using a modern tech stack including Jetpack Compose, GraphQL, and Ktor.
+<img src="docs/assets/app_icon.png" alt="GoGit App Icon" width="110" height="110" />
+
+# GoGit for Android
+
+**A Smarter Way to Browse GitHub**
+
+[![Google Play](https://img.shields.io/badge/Google%20Play-Download-238636?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.jk.gogit)
+[![Website](https://img.shields.io/badge/Website-jk2pr.github.io-1F6FEB?style=for-the-badge&logo=githubpages&logoColor=white)](https://jk2pr.github.io/GoGit-Android/)
+[![Android CI](https://img.shields.io/github/actions/workflow/status/jk2pr/GoGit-Android/android.yml?style=for-the-badge&logo=github&label=Android%20CI)](https://github.com/jk2pr/GoGit-Android/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-8957E5?style=for-the-badge)](https://github.com/jk2pr/GoGit-Android)
+
+<br />
+
+<img src="docs/assets/feature_graphic.png" alt="GoGit Feature Graphic" width="100%" />
+
+</div>
+
+---
+
+## Overview
+
+**GoGit** is a fast, native Android client for GitHub built with **Jetpack Compose** and **Material 3** around GitHub Primer Dark & Light themes. Browse repositories, inspect source code and unified diffs, review pull requests, and manage issues directly from your phone.
+
+👉 **[Download on Google Play](https://play.google.com/store/apps/details?id=com.jk.gogit)** &nbsp;•&nbsp; **[Visit Landing Page](https://jk2pr.github.io/GoGit-Android/)** &nbsp;•&nbsp; **[Privacy Policy](https://jk2pr.github.io/GoGit-Android/privacy.html)**
+
+---
 
 ## Features
 
-- Browse GitHub repositories
-- Search for repositories by name
-- View detailed information about each repository
-- User-friendly interface built with Jetpack Compose
-- Efficient data fetching using GraphQL
-- Lightweight networking with Ktor
+- **My Work Dashboard:** Jump directly to open issues and pull requests involving you, your repositories, and starred projects.
+- **Repositories & READMEs:** Explore repository stats, branches, commits, file trees, and rendered Markdown READMEs.
+- **Mobile Code Viewer:** Read repository files with crisp monospace typography, line numbers, and smooth horizontal scrolling.
+- **Commits & Unified Diffs:** Inspect commit verification badges, changed file summaries, and line-by-line additions and deletions.
+- **Pull Requests & Issue Tracker:** Filter open, closed, and merged PRs, view PR details and checks, and create issues with live Markdown preview, assignees, and labels.
+- **GitHub Primer Dark & Light Themes:** Adaptive Material 3 color palettes for daylight and dark-mode coding sessions.
+- **Secure GitHub OAuth:** Encrypted local session storage via `EncryptedSharedPreferences`.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/assets/screenshots/01_home_dashboard.png" alt="Home Dashboard" width="210" /></td>
+    <td align="center"><img src="docs/assets/screenshots/02_repository_readme.png" alt="Repositories & READMEs" width="210" /></td>
+    <td align="center"><img src="docs/assets/screenshots/03_code_viewer.png" alt="Code Viewer" width="210" /></td>
+    <td align="center"><img src="docs/assets/screenshots/04_commit_diffs.png" alt="Commit Diffs" width="210" /></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/screenshots/05_pull_requests.png" alt="Pull Requests" width="210" /></td>
+    <td align="center"><img src="docs/assets/screenshots/06_create_issue.png" alt="Create Issue" width="210" /></td>
+    <td align="center"><img src="docs/assets/screenshots/07_dark_light_themes.png" alt="Dark & Light Themes" width="210" /></td>
+    <td align="center"><b>Get GoGit on Android</b><br /><br /><a href="https://play.google.com/store/apps/details?id=com.jk.gogit">Google Play Store</a><br /><a href="https://jk2pr.github.io/GoGit-Android/">Product Website</a></td>
+  </tr>
+</table>
+
+---
 
 ## Tech Stack
 
-- **Jetpack Compose**: Modern UI toolkit for building native Android UIs.
-- **GraphQL**: A query language for APIs and runtime for executing queries.
-- **Ktor**: Asynchronous framework for building connected applications in Kotlin.
-- **Kotlin**: The programming language used for development.
+- **UI:** Jetpack Compose, Material 3, Navigation Compose, Coil, Multiplatform Markdown Renderer
+- **Architecture & DI:** MVVM, Kotlin Coroutines & StateFlow, Koin
+- **Networking & Auth:** Apollo GraphQL, Ktor Client, Firebase Auth (GitHub OAuth), EncryptedSharedPreferences
+- **Quality & Tooling:** Kotlin, ktlint, JUnit4, Turbine, Firebase Crashlytics, Google Play In-App Review
 
-## Prerequisites
+---
 
-Before you begin, ensure you have met the following requirements:
+## Local Development Setup
 
-- Android Studio (Arctic Fox or later recommended)
-- Kotlin 1.5 or later
-- Basic knowledge of GraphQL and Ktor
+### Prerequisites
+- Android Studio (latest stable)
+- JDK 21 (configured in CI) / Android SDK (`compileSdk = 37`, `minSdk = 29`)
 
-## Installation
-
+### Setup Steps
 1. **Clone the repository:**
-    ```bash
-    git clone https://github.com/jk2pr/GoGit-Android.git
-    ```
+   ```bash
+   git clone https://github.com/jk2pr/GoGit-Android.git
+   ```
+2. **Add Firebase configuration:**
+   - Create or open your project in the [Firebase Console](https://console.firebase.google.com/).
+   - Enable **GitHub** as a Sign-in provider under **Authentication**.
+   - Download `google-services.json` for `com.jk.gogit` and place it at `app/google-services.json`.
+3. **Optional release signing:**
+   - Add a `keystore.properties` file at the project root for release builds (ignored from Git).
+4. **Build & run tests:**
+   ```bash
+   ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
+   ```
 
-2. **Open the project in Android Studio.**
-
-3. **Sync the project with Gradle files:**
-    - Go to `File` -> `Sync Project with Gradle Files`.
-
-4. **Build and run the app on an Android device or emulator.**
-
-## Configuration
-
-### Obtain `google-services.json`
-
-1. Go to the [Firebase Console](https://console.firebase.google.com/).
-2. Create a new project or select an existing project.
-3. In the Firebase Console, navigate to `Project settings` (gear icon) > `General` tab.
-4. In the `Your apps` section, select the Android icon to add an Android app.
-5. Register your app with the package name used in your project.
-6. Download the `google-services.json` file.
-7. Place the `google-services.json` file in the `app/` directory of your project.
-
-### Create `secrets.properties`
-
-1. In the root of your project directory, create a file named `secrets.properties`.
-
-2. Add the following properties to `secrets.properties`:
-
-    ```properties
-    client_id=YOUR_GITHUB_TOKEN
-    client_secret=YOUR_GITHUB_SECRED
-    ```
-
-   **Note:** Make sure to replace tokens with your actual GitHub token.
-
-3. Ensure the `secrets.properties` file is included in `.gitignore` to avoid committing sensitive information:
-    ```bash
-    # Add this line to your .gitignore file
-    secrets.properties
-    ```
-
-## Usage
-
-- Open the app to view a list of popular GitHub repositories.
-- Use the search feature to find repositories by name.
-- Tap on a repository to view more details.
+---
 
 ## Contributing
 
-We welcome contributions to this project! To contribute:
+Contributions are welcome!
 
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature-branch`).
-3. Make your changes.
-4. Commit your changes (`git commit -am 'Add new feature'`).
-5. Push to the branch (`git push origin feature-branch`).
-6. Create a new Pull Request.
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feat/my-feature`)
+3. Run `./gradlew :app:ktlintCheck :app:testDebugUnitTest`
+4. Commit your changes and open a Pull Request
+
+---
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-
-Thank you for using the GitHub Browser App! We hope you find it useful and enjoyable.
+This project is licensed under the **MIT License**.
