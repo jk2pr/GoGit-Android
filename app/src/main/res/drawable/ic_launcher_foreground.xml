@@ -4,8 +4,52 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Geometric 'g' loop -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M53.961,74.000Q51.763,74.000 48.572,72.927Q45.380,71.855 43.470,69.082L46.008,66.204Q49.147,70.024 53.595,70.024Q57.022,70.024 59.062,68.101Q61.103,66.178 61.103,62.463L61.103,59.978Q58.225,63.353 53.176,63.353Q48.075,63.353 45.066,59.271Q42.058,55.190 42.058,48.990L42.058,48.441Q42.058,41.953 45.053,37.976Q48.048,34.000 53.228,34.000Q58.434,34.000 61.312,37.663L61.547,34.523L65.942,34.523L65.942,62.228Q65.942,67.852 62.594,70.926Q59.245,74.000 53.961,74.000Z M46.897,48.990Q46.897,53.202 48.663,56.224Q50.429,59.245 54.353,59.245Q58.957,59.245 61.103,55.060L61.103,42.162Q60.187,40.409 58.565,39.245Q56.943,38.081 54.405,38.081Q50.455,38.081 48.676,41.155Q46.897,44.229 46.897,48.441Z" />
+        android:pathData="M51.3,35.5 A12.8,12.8 0 1,0 51.3,61.1 A12.8,12.8 0 1,0 51.3,35.5"
+        android:strokeColor="#F0F6FC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.8" />
+
+    <!-- Right stem and curved descender hook -->
+    <path
+        android:pathData="M64.1,36.8 L64.1,67.6 C64.1,75.0 59.0,77.6 50.5,77.6 C45.2,77.6 42.3,75.5 41.3,74.0"
+        android:strokeColor="#F0F6FC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.8" />
+
+    <!-- Git branch curve arcing upward-right -->
+    <path
+        android:pathData="M64.1,50.2 C72.4,49.8 75.1,44.6 75.1,38.3"
+        android:strokeColor="#4493F8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+
+    <!-- Top-right branch node (Primer Green #3FB950 with dark cutout ring) -->
+    <path
+        android:fillColor="#0D1117"
+        android:pathData="M75.1,32.3 A6.0,6.0 0 1,0 75.1,44.3 A6.0,6.0 0 1,0 75.1,32.3 Z" />
+    <path
+        android:fillColor="#3FB950"
+        android:pathData="M75.1,34.1 A4.2,4.2 0 1,0 75.1,42.5 A4.2,4.2 0 1,0 75.1,34.1 Z" />
+
+    <!-- Top stem node (Primer Accent Light #79C0FF with dark cutout ring) -->
+    <path
+        android:fillColor="#0D1117"
+        android:pathData="M64.1,31.9 A4.9,4.9 0 1,0 64.1,41.7 A4.9,4.9 0 1,0 64.1,31.9 Z" />
+    <path
+        android:fillColor="#79C0FF"
+        android:pathData="M64.1,33.4 A3.4,3.4 0 1,0 64.1,40.2 A3.4,3.4 0 1,0 64.1,33.4 Z" />
+
+    <!-- Descender tail node (Primer Purple #AB7DF8 with dark cutout ring) -->
+    <path
+        android:fillColor="#0D1117"
+        android:pathData="M41.3,69.5 A4.5,4.5 0 1,0 41.3,78.5 A4.5,4.5 0 1,0 41.3,69.5 Z" />
+    <path
+        android:fillColor="#AB7DF8"
+        android:pathData="M41.3,70.9 A3.1,3.1 0 1,0 41.3,77.1 A3.1,3.1 0 1,0 41.3,70.9 Z" />
 </vector>

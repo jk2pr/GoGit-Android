@@ -4,10 +4,14 @@ import android.content.Intent
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
@@ -20,7 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
@@ -145,16 +150,34 @@ private fun LoginContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(horizontal = 8.dp),
     ) {
-        Image(
+        val iconShape = RoundedCornerShape(28.dp)
+        Box(
             modifier =
                 Modifier
+                    .padding(bottom = 8.dp)
                     .align(Alignment.CenterHorizontally)
-                    .size(148.dp),
-            contentDescription = "App Icon",
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
-            painter = painterResource(id = R.drawable.ic_launcher_foreground),
-            alignment = Alignment.Center,
-        )
+                    .size(116.dp)
+                    .clip(iconShape)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = iconShape,
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                painter = painterResource(id = R.drawable.ic_launcher_background_gradient),
+            )
+            Image(
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = "App Icon",
+                contentScale = ContentScale.Fit,
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+            )
+        }
 
         Button(
             onClick = onSignInClick,
