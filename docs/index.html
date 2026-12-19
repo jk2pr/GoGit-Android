@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GoGit — A Smarter Way to Browse GitHub on Android</title>
+    <meta name="description" content="GoGit is a fast, easy-to-use GitHub app for Android. Browse repositories, read code and diffs, review pull requests, and manage issues on the go." />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="GoGit — GitHub Client for Android" />
+    <meta property="og:description" content="Browse repositories, read code and diffs, review pull requests, and manage issues right from your phone." />
+    <meta property="og:image" content="https://jk2pr.github.io/GoGit-Android/assets/feature_graphic.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0D1117" />
+
+    <link rel="icon" type="image/png" href="assets/app_icon.png" />
+
+    <style>
+        :root {
+            --bg-default: #0D1117;
+            --bg-muted: #151B23;
+            --bg-elevated: #1B222C;
+            --bg-inset: #010409;
+            --fg-default: #F0F6FC;
+            --fg-muted: #9198A1;
+            --border-default: #30363D;
+            --border-muted: #21262D;
+            --accent: #4493F8;
+            --accent-emphasis: #1F6FEB;
+            --open: #3FB950;
+            --done: #AB7DF8;
+            --star: #E3B341;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-default);
+            background-image:
+                radial-gradient(circle at 80% 0%, rgba(31, 111, 235, 0.16), transparent 42%),
+                radial-gradient(circle at 12% 28%, rgba(63, 185, 80, 0.08), transparent 36%);
+            color: var(--fg-default);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1140px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        /* Header */
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: rgba(13, 17, 23, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border-muted);
+        }
+
+        .nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 68px;
+            gap: 16px;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            font-size: 1.15rem;
+            letter-spacing: -0.01em;
+        }
+
+        .brand img {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            border: 1px solid rgba(68, 147, 248, 0.35);
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            color: var(--fg-muted);
+            font-size: 0.94rem;
+            font-weight: 500;
+        }
+
+        .nav-links a:hover {
+            color: var(--fg-default);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            padding: 12px 22px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.96rem;
+            transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            background: var(--accent-emphasis);
+            color: #FFFFFF;
+            box-shadow: 0 8px 24px rgba(31, 111, 235, 0.28);
+        }
+
+        .btn-primary:hover {
+            background: #2B7AF0;
+        }
+
+        .btn-secondary {
+            background: var(--bg-muted);
+            color: var(--fg-default);
+            border-color: var(--border-default);
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent);
+            background: var(--bg-elevated);
+        }
+
+        .btn-sm {
+            padding: 8px 16px;
+            font-size: 0.88rem;
+            border-radius: 10px;
+        }
+
+        /* Hero */
+        .hero {
+            padding: 64px 0 48px;
+        }
+
+        .hero-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 1fr;
+            gap: 44px;
+            align-items: center;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(19, 35, 58, 0.9);
+            border: 1px solid rgba(68, 147, 248, 0.4);
+            color: #79C0FF;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 18px;
+        }
+
+        .badge-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--open);
+        }
+
+        .hero h1 {
+            font-size: clamp(2.2rem, 4.4vw, 3.35rem);
+            line-height: 1.12;
+            letter-spacing: -0.025em;
+            margin-bottom: 18px;
+        }
+
+        .hero h1 span {
+            color: var(--accent);
+        }
+
+        .hero p {
+            color: var(--fg-muted);
+            font-size: 1.08rem;
+            max-width: 540px;
+            margin-bottom: 28px;
+        }
+
+        .cta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 26px;
+        }
+
+        .pill-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .mini-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            background: var(--bg-muted);
+            border: 1px solid var(--border-muted);
+            color: var(--fg-muted);
+        }
+
+        .mini-pill i {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .hero-banner {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid var(--border-default);
+            background: var(--bg-inset);
+            box-shadow: 0 24px 60px rgba(1, 4, 9, 0.72);
+        }
+
+        .hero-banner img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        /* Section headings */
+        section {
+            padding: 56px 0;
+        }
+
+        .section-header {
+            text-align: center;
+            max-width: 680px;
+            margin: 0 auto 38px;
+        }
+
+        .section-header h2 {
+            font-size: clamp(1.65rem, 3vw, 2.2rem);
+            letter-spacing: -0.02em;
+            margin-bottom: 10px;
+        }
+
+        .section-header p {
+            color: var(--fg-muted);
+            font-size: 1rem;
+        }
+
+        /* Features grid */
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
+
+        .feature-card {
+            background: var(--bg-muted);
+            border: 1px solid var(--border-muted);
+            border-radius: 16px;
+            padding: 24px;
+            transition: border-color 0.18s ease, transform 0.18s ease;
+        }
+
+        .feature-card:hover {
+            border-color: var(--border-default);
+            transform: translateY(-2px);
+        }
+
+        .feature-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+            font-weight: 700;
+            font-size: 1.05rem;
+        }
+
+        .feature-card h3 {
+            font-size: 1.06rem;
+            margin-bottom: 8px;
+        }
+
+        .feature-card p {
+            font-size: 0.92rem;
+            color: var(--fg-muted);
+        }
+
+        /* Screenshots showcase */
+        .screenshots-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 20px;
+        }
+
+        .shot-card {
+            background: var(--bg-muted);
+            border: 1px solid var(--border-muted);
+            border-radius: 16px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+
+        .shot-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--accent);
+        }
+
+        .shot-card img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        /* Support / CTA strip */
+        .stack-box {
+            background: linear-gradient(135deg, rgba(21, 27, 35, 0.95), rgba(19, 35, 58, 0.72));
+            border: 1px solid var(--border-default);
+            border-radius: 20px;
+            padding: 36px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .stack-box h3 {
+            font-size: 1.35rem;
+            margin-bottom: 8px;
+        }
+
+        .stack-box p {
+            color: var(--fg-muted);
+            max-width: 600px;
+            font-size: 0.96rem;
+        }
+
+        .stack-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .tag {
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: rgba(13, 17, 23, 0.78);
+            border: 1px solid var(--border-default);
+            font-size: 0.84rem;
+            color: #79C0FF;
+            font-weight: 500;
+        }
+
+        /* Footer */
+        footer {
+            border-top: 1px solid var(--border-muted);
+            padding: 32px 0 42px;
+            margin-top: 24px;
+            color: var(--fg-muted);
+            font-size: 0.9rem;
+        }
+
+        .footer-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .footer-links a:hover {
+            color: var(--fg-default);
+        }
+
+        /* Lightbox modal */
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            background: rgba(1, 4, 9, 0.88);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            z-index: 100;
+        }
+
+        .lightbox.open {
+            display: flex;
+        }
+
+        .lightbox img {
+            max-height: 90vh;
+            max-width: 92vw;
+            border-radius: 16px;
+            border: 1px solid var(--border-default);
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+        }
+
+        .lightbox-close {
+            position: fixed;
+            top: 20px;
+            right: 24px;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1px solid var(--border-default);
+            background: var(--bg-muted);
+            color: var(--fg-default);
+            font-size: 1.4rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @media (max-width: 920px) {
+            .hero-grid {
+                grid-template-columns: 1fr;
+                gap: 32px;
+            }
+            .features-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 640px) {
+            .nav-links {
+                display: none;
+            }
+            .hero {
+                padding: 40px 0 28px;
+            }
+            .features-grid {
+                grid-template-columns: 1fr;
+            }
+            .stack-box {
+                padding: 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container nav">
+            <a class="brand" href="#">
+                <img src="assets/app_icon.png" alt="GoGit app icon" />
+                <span>GoGit</span>
+            </a>
+
+            <nav class="nav-links" aria-label="Primary">
+                <a href="#features">Features</a>
+                <a href="#screenshots">Screenshots</a>
+                <a href="#support">Support</a>
+                <a href="privacy.html">Privacy Policy</a>
+            </nav>
+
+            <a
+                class="btn btn-primary btn-sm"
+                href="https://play.google.com/store/apps/details?id=com.jk.gogit"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                Get on Google Play
+            </a>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero">
+            <div class="container hero-grid">
+                <div>
+                    <div class="badge">
+                        <span class="badge-dot"></span>
+                        v2.1.0 &bull; Fast &amp; Native Android App
+                    </div>
+                    <h1>A Smarter Way to <span>Browse GitHub</span></h1>
+                    <p>
+                        Stay connected to your projects wherever you are. Explore repositories, read source files and code changes,
+                        review pull requests, and create issues right from your Android phone.
+                    </p>
+                    <div class="cta-row">
+                        <a
+                            class="btn btn-primary"
+                            href="https://play.google.com/store/apps/details?id=com.jk.gogit"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Download on Google Play
+                        </a>
+                        <a
+                            class="btn btn-secondary"
+                            href="#screenshots"
+                        >
+                            Explore Screenshots
+                        </a>
+                    </div>
+                    <div class="pill-row">
+                        <span class="mini-pill"><i style="background: var(--open);"></i> Code &amp; Diffs</span>
+                        <span class="mini-pill"><i style="background: var(--done);"></i> PRs &amp; Issues</span>
+                        <span class="mini-pill"><i style="background: var(--accent);"></i> Light &amp; Dark Themes</span>
+                        <span class="mini-pill"><i style="background: var(--star);"></i> Secure Sign-In</span>
+                    </div>
+                </div>
+
+                <div class="hero-banner">
+                    <img
+                        src="assets/feature_graphic.png"
+                        alt="GoGit Android app feature preview showing home dashboard, commit diffs, and repository screens"
+                    />
+                </div>
+            </div>
+        </section>
+
+        <section id="features">
+            <div class="container">
+                <div class="section-header">
+                    <h2>Built for Everyday GitHub Workflows</h2>
+                    <p>Everything you need to check activity, review code, and stay in sync with your team while away from your desk.</p>
+                </div>
+
+                <div class="features-grid">
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(68, 147, 248, 0.16); color: var(--accent);">&#8962;</div>
+                        <h3>My Work Dashboard</h3>
+                        <p>Jump straight to open issues and pull requests involving you, plus instant shortcuts to your repositories and starred projects.</p>
+                    </article>
+
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(63, 185, 80, 0.16); color: var(--open);">&#9733;</div>
+                        <h3>Repositories &amp; READMEs</h3>
+                        <p>Browse branches, stars, forks, commit history, file folders, and cleanly formatted project READMEs.</p>
+                    </article>
+
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(121, 192, 255, 0.16); color: #79C0FF;">&lt;/&gt;</div>
+                        <h3>Easy-to-Read Code Viewer</h3>
+                        <p>Read project files comfortably on mobile with clear formatting, line numbers, and smooth horizontal scrolling.</p>
+                    </article>
+
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(63, 185, 80, 0.16); color: var(--open);">+/-</div>
+                        <h3>Commits &amp; Code Changes</h3>
+                        <p>Check recent commits, see which files changed, and review added or removed lines at a glance.</p>
+                    </article>
+
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(171, 125, 248, 0.16); color: var(--done);">&#8646;</div>
+                        <h3>Pull Requests &amp; Issues</h3>
+                        <p>Filter open, closed, and merged pull requests, inspect PR updates, and create new issues with live preview, assignees, and labels.</p>
+                    </article>
+
+                    <article class="feature-card">
+                        <div class="feature-icon" style="background: rgba(227, 179, 65, 0.16); color: var(--star);">&#9680;</div>
+                        <h3>Light &amp; Dark Themes</h3>
+                        <p>Clean, eye-friendly Light and Dark themes that follow your phone settings—comfortable in bright daylight or at night.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section id="screenshots">
+            <div class="container">
+                <div class="section-header">
+                    <h2>Inside GoGit</h2>
+                    <p>Tap any screenshot to view it full-size.</p>
+                </div>
+
+                <div class="screenshots-grid">
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/01_home_dashboard.png', 'Home Dashboard')">
+                        <img src="assets/screenshots/01_home_dashboard.png" alt="GoGit Home Dashboard screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/02_repository_readme.png', 'Repositories & READMEs')">
+                        <img src="assets/screenshots/02_repository_readme.png" alt="GoGit Repository and README screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/03_code_viewer.png', 'Code Viewer')">
+                        <img src="assets/screenshots/03_code_viewer.png" alt="GoGit Code Viewer screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/04_commit_diffs.png', 'Commit Diffs')">
+                        <img src="assets/screenshots/04_commit_diffs.png" alt="GoGit Commit Diffs screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/05_pull_requests.png', 'Pull Requests')">
+                        <img src="assets/screenshots/05_pull_requests.png" alt="GoGit Pull Requests screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/06_create_issue.png', 'Issue Tracker')">
+                        <img src="assets/screenshots/06_create_issue.png" alt="GoGit Create Issue screenshot" loading="lazy" />
+                    </div>
+                    <div class="shot-card" onclick="openLightbox('assets/screenshots/07_dark_light_themes.png', 'Light & Dark Themes')">
+                        <img src="assets/screenshots/07_dark_light_themes.png" alt="GoGit Light and Dark Themes screenshot" loading="lazy" />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="support">
+            <div class="container">
+                <div class="stack-box">
+                    <div>
+                        <h3>Simple, Fast &amp; Built Around Your Privacy</h3>
+                        <p>
+                            Sign in safely with your GitHub account and keep your workflow moving anywhere. Have a suggestion, question, or bug report? We’d love to hear from you.
+                        </p>
+                        <div class="stack-tags">
+                            <span class="tag">Fast &amp; Lightweight</span>
+                            <span class="tag">Secure GitHub Sign-In</span>
+                            <span class="tag">Light &amp; Dark Mode</span>
+                            <span class="tag">Free on Google Play</span>
+                        </div>
+                    </div>
+                    <div class="cta-row" style="margin-bottom: 0;">
+                        <a
+                            class="btn btn-secondary"
+                            href="https://github.com/jk2pr/GoGit-Android/issues"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Help &amp; Feedback
+                        </a>
+                        <a
+                            class="btn btn-primary"
+                            href="https://play.google.com/store/apps/details?id=com.jk.gogit"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Get the App
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container footer-row">
+            <span>GoGit for Android &bull; A Smarter Way to Browse GitHub</span>
+            <div class="footer-links">
+                <a href="https://play.google.com/store/apps/details?id=com.jk.gogit" target="_blank" rel="noopener noreferrer">Google Play</a>
+                <a href="https://github.com/jk2pr/GoGit-Android/issues" target="_blank" rel="noopener noreferrer">Support</a>
+                <a href="privacy.html">Privacy Policy</a>
+            </div>
+        </div>
+    </footer>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview" onclick="closeLightbox(event)">
+        <button class="lightbox-close" type="button" aria-label="Close preview" onclick="closeLightbox(event)">&times;</button>
+        <img id="lightbox-img" src="" alt="" />
+    </div>
+
+    <script>
+        function openLightbox(src, alt) {
+            const lb = document.getElementById('lightbox');
+            const img = document.getElementById('lightbox-img');
+            img.src = src;
+            img.alt = alt;
+            lb.classList.add('open');
+        }
+
+        function closeLightbox(event) {
+            if (event.target.id === 'lightbox' || event.target.classList.contains('lightbox-close')) {
+                document.getElementById('lightbox').classList.remove('open');
+            }
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                document.getElementById('lightbox').classList.remove('open');
+            }
+        });
+    </script>
+</body>
+</html>
