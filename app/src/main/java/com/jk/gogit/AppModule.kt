@@ -44,10 +44,12 @@ import com.jk.gogit.repositorydetails.tree.FileContentExecutor
 import com.jk.gogit.repositorydetails.tree.FileContentViewModel
 import com.jk.gogit.repositorydetails.tree.RepoTreeExecutor
 import com.jk.gogit.repositorydetails.tree.RepoTreeViewModel
+import com.jk.gogit.review.InAppReviewCoordinator
 import com.jk.gogit.search.SearchExecutor
 import com.jk.gogit.search.SearchViewModel
 import com.jk.gogit.users.services.UserListExecutor
 import com.jk.gogit.users.viewmodel.UserListViewModel
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
@@ -56,6 +58,7 @@ val appModule =
         single { ktorHttpClient }
         single { apolloClient }
         single<DispatcherProvider> { DefaultDispatchers() }
+        single { InAppReviewCoordinator.createDefault(androidContext()) }
         single<UserProfileExecutor> { UserProfileExecutor(get()) }
         single<FeedExecutor> { FeedExecutor(get()) }
         single<HomeDashboardDataSource> { HomeDashboardExecutor(get()) }

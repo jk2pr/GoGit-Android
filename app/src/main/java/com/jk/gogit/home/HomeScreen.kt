@@ -1,5 +1,6 @@
 package com.jk.gogit.home
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,15 +79,19 @@ import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
 import com.jk.gogit.pullrequest.PrCheckStatus
+import com.jk.gogit.review.InAppReviewCoordinator
 import com.jk.gogit.ui.theme.GoGitTheme
 import com.jk.gogit.ui.theme.primerColors
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Composable
 fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
+    val activity = LocalActivity.current
     val navController = LocalNavController.current
     val snackbarHostState = LocalSnackBarHostState.current
     val viewModel = koinViewModel<HomeDashboardViewModel>()
+    val reviewCoordinator = koinInject<InAppReviewCoordinator>()
 
     val storedLogin = AuthManager.getLogin().orEmpty()
     val storedAvatarUrl = AuthManager.getAvatarUrl()
@@ -112,6 +117,13 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
         val message = refreshError ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(GoGitSnackbarVisuals.Error(message))
         viewModel.clearRefreshError()
+    }
+
+    val isDashboardLoaded = dashboardState is UiState.Content<*>
+    LaunchedEffect(isDashboardLoaded, activity) {
+        if (isDashboardLoaded && activity != null) {
+            reviewCoordinator.recordEngagementAndPromptIfEligible(activity)
+        }
     }
 
     val loadedDashboard =
