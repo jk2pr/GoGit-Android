@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hoppers — Clean Android Apps & Offline Puzzle Games</title>
+    <meta name="description" content="Clean, fast, modern Android apps and offline puzzle games designed for everyday focus and fun." />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Hoppers — Android Apps & Games" />
+    <meta property="og:description" content="Clean, fast, modern Android apps and offline puzzle games designed for everyday focus and fun." />
+    <meta property="og:image" content="hoppers_header_web.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#090E1A" />
+
+    <link rel="icon" type="image/png" href="hoppers_developer_icon_512x512.png" />
+
+    <style>
+        :root {
+            --bg: #090E1A;
+            --bg-elevated: #111827;
+            --bg-card: rgba(17, 24, 39, 0.78);
+            --fg: #F8FAFC;
+            --fg-muted: #94A3B8;
+            --border: rgba(148, 163, 184, 0.16);
+            --teal: #2DD4BF;
+            --indigo: #6366F1;
+            --amber: #F59E0B;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            background-image:
+                radial-gradient(circle at 12% 10%, rgba(45, 212, 191, 0.14), transparent 36%),
+                radial-gradient(circle at 88% 18%, rgba(99, 102, 241, 0.18), transparent 40%),
+                radial-gradient(circle at 60% 90%, rgba(245, 158, 11, 0.08), transparent 38%);
+            color: var(--fg);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        a { color: inherit; text-decoration: none; }
+
+        .container {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        header {
+            padding: 22px 0;
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            background: rgba(9, 14, 26, 0.78);
+            z-index: 20;
+        }
+
+        .nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            font-size: 1.15rem;
+            letter-spacing: -0.02em;
+        }
+
+        .brand img {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            color: var(--fg-muted);
+            font-size: 0.95rem;
+        }
+
+        .nav-links a:hover { color: var(--fg); }
+
+        .hero {
+            padding: 72px 0 48px;
+            text-align: center;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: rgba(45, 212, 191, 0.08);
+            color: var(--teal);
+            font-size: 0.82rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            margin-bottom: 24px;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.4rem, 5.4vw, 4rem);
+            line-height: 1.08;
+            letter-spacing: -0.035em;
+            margin-bottom: 18px;
+        }
+
+        .hero h1 span {
+            background: linear-gradient(90deg, var(--teal), #818CF8, var(--amber));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            color: var(--fg-muted);
+            font-size: clamp(1.02rem, 2vw, 1.2rem);
+            max-width: 640px;
+            margin: 0 auto 32px;
+        }
+
+        .hero-actions {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 48px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 13px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.96rem;
+            transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .btn:hover { transform: translateY(-1px); }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--teal), var(--indigo));
+            color: #06101D;
+        }
+
+        .btn-secondary {
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--fg);
+        }
+
+        .btn-secondary:hover { border-color: rgba(148, 163, 184, 0.42); }
+
+        .hero-banner {
+            border-radius: 22px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            box-shadow: 0 24px 80px rgba(2, 6, 23, 0.65);
+        }
+
+        .hero-banner img {
+            width: 100%;
+            display: block;
+        }
+
+        section {
+            padding: 64px 0;
+        }
+
+        .section-heading {
+            margin-bottom: 32px;
+        }
+
+        .section-heading h2 {
+            font-size: 1.9rem;
+            letter-spacing: -0.025em;
+            margin-bottom: 8px;
+        }
+
+        .section-heading p {
+            color: var(--fg-muted);
+        }
+
+        .apps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 20px;
+        }
+
+        .app-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+
+        .app-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(45, 212, 191, 0.42);
+        }
+
+        .app-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .app-glyph {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            font-size: 1.35rem;
+            background: rgba(148, 163, 184, 0.1);
+            border: 1px solid var(--border);
+        }
+
+        .tag {
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            color: var(--fg-muted);
+        }
+
+        .tag.ad-free {
+            color: var(--teal);
+            border-color: rgba(45, 212, 191, 0.32);
+            background: rgba(45, 212, 191, 0.08);
+        }
+
+        .app-card h3 {
+            font-size: 1.18rem;
+            letter-spacing: -0.015em;
+        }
+
+        .app-card p {
+            color: var(--fg-muted);
+            font-size: 0.94rem;
+            flex: 1;
+        }
+
+        .app-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+            font-size: 0.88rem;
+        }
+
+        .app-footer a.play-link {
+            color: var(--teal);
+            font-weight: 600;
+        }
+
+        .app-footer a.secondary-link {
+            color: var(--fg-muted);
+        }
+
+        .app-footer a:hover { text-decoration: underline; }
+
+        footer {
+            margin-top: 32px;
+            padding: 36px 0 48px;
+            border-top: 1px solid var(--border);
+            color: var(--fg-muted);
+            font-size: 0.9rem;
+        }
+
+        .footer-inner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .footer-links a:hover { color: var(--fg); }
+
+        @media (max-width: 640px) {
+            .nav-links { display: none; }
+            .hero { padding-top: 48px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container nav">
+            <a href="#" class="brand">
+                <img src="hoppers_developer_icon_512x512.png" alt="Hoppers logo" />
+                <span>Hoppers</span>
+            </a>
+            <nav class="nav-links">
+                <a href="#apps">Apps</a>
+                <a href="#contact">Contact</a>
+                <a href="https://play.google.com/store/apps/dev?id=8487027949341615970" target="_blank" rel="noopener">Google Play</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero">
+            <div class="container">
+                <div class="hero-badge">Independent Android Studio</div>
+                <h1>Clean apps &amp; <span>offline puzzles</span> built for focus</h1>
+                <p>Thoughtfully crafted Android utilities, developer tools, and puzzle games—fast, modern, and clutter-free.</p>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="https://play.google.com/store/apps/dev?id=8487027949341615970" target="_blank" rel="noopener">Browse on Google Play</a>
+                    <a class="btn btn-secondary" href="mailto:hoppers.dev@gmail.com">Contact Support</a>
+                </div>
+                <div class="hero-banner">
+                    <img src="hoppers_header_web.jpg" alt="Hoppers — Clean Android apps & offline puzzles" />
+                </div>
+            </div>
+        </section>
+
+        <section id="apps">
+            <div class="container">
+                <div class="section-heading">
+                    <h2>Published Apps &amp; Games</h2>
+                    <p>Explore the full Hoppers lineup on Google Play.</p>
+                </div>
+                <div class="apps-grid">
+                    <article class="app-card">
+                        <div class="app-top">
+                            <div class="app-glyph">🚂</div>
+                            <span class="tag">Puzzle</span>
+                        </div>
+                        <h3>Track Trix: Train Track Puzzle</h3>
+                        <p>Connect rails, solve grid puzzles, and guide trains safely to the station—playable offline with smooth animations and hints.</p>
+                        <div class="app-footer">
+                            <a class="play-link" href="https://play.google.com/store/apps/details?id=com.hoppers.tracktrix" target="_blank" rel="noopener">Google Play →</a>
+                            <a class="secondary-link" href="https://gist.github.com/jk2pr/872f584c90e5d8725859eff05bc4d234" target="_blank" rel="noopener">Privacy</a>
+                        </div>
+                    </article>
+
+                    <article class="app-card">
+                        <div class="app-top">
+                            <div class="app-glyph">🌍</div>
+                            <span class="tag ad-free">Ad-Free</span>
+                        </div>
+                        <h3>Zonix: Dual Clock &amp; Time Zones</h3>
+                        <p>Track multiple time zones effortlessly with a clean dual clock, pinned cities, light &amp; dark themes, and a live home screen widget.</p>
+                        <div class="app-footer">
+                            <a class="play-link" href="https://play.google.com/store/apps/details?id=com.hoppers.zonix" target="_blank" rel="noopener">Google Play →</a>
+                            <a class="secondary-link" href="mailto:hoppers.dev@gmail.com">Support</a>
+                        </div>
+                    </article>
+
+                    <article class="app-card">
+                        <div class="app-top">
+                            <div class="app-glyph">▦</div>
+                            <span class="tag">Tools</span>
+                        </div>
+                        <h3>QR Point: QR Scanner &amp; Creator</h3>
+                        <p>Scan QR codes and barcodes quickly from camera or gallery, and generate custom codes for URLs, Wi-Fi, contacts, and more.</p>
+                        <div class="app-footer">
+                            <a class="play-link" href="https://play.google.com/store/apps/details?id=com.hoppers.qrpoint" target="_blank" rel="noopener">Google Play →</a>
+                            <a class="secondary-link" href="https://www.freeprivacypolicy.com/live/8532d9cd-3775-4d3a-b20c-4502a342e906" target="_blank" rel="noopener">Privacy</a>
+                        </div>
+                    </article>
+
+                    <article class="app-card">
+                        <div class="app-top">
+                            <div class="app-glyph">🔄</div>
+                            <span class="tag ad-free">Ad-Free</span>
+                        </div>
+                        <h3>Activity &amp; Fragment Lifecycle</h3>
+                        <p>An interactive, real-time Android developer reference to visualize and understand Activity and Fragment lifecycle callbacks.</p>
+                        <div class="app-footer">
+                            <a class="play-link" href="https://play.google.com/store/apps/details?id=com.jk.flcd" target="_blank" rel="noopener">Google Play →</a>
+                            <a class="secondary-link" href="mailto:hoppers.dev@gmail.com">Support</a>
+                        </div>
+                    </article>
+
+                    <article class="app-card">
+                        <div class="app-top">
+                            <div class="app-glyph">⌘</div>
+                            <span class="tag ad-free">Ad-Free</span>
+                        </div>
+                        <h3>GoGit: Client for GitHub</h3>
+                        <p>Browse repositories, read code and commit diffs, review pull requests, and manage issues comfortably from your phone.</p>
+                        <div class="app-footer">
+                            <a class="play-link" href="https://play.google.com/store/apps/details?id=com.jk.gogit" target="_blank" rel="noopener">Google Play →</a>
+                            <a class="secondary-link" href="https://jk2pr.github.io/GoGit-Android/privacy.html" target="_blank" rel="noopener">Privacy</a>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer id="contact">
+        <div class="container footer-inner">
+            <div>© 2026 Hoppers · Built with care for Android</div>
+            <div class="footer-links">
+                <a href="mailto:hoppers.dev@gmail.com">hoppers.dev@gmail.com</a>
+                <a href="https://play.google.com/store/apps/dev?id=8487027949341615970" target="_blank" rel="noopener">Developer Page</a>
+                <a href="https://jk2pr.github.io/GoGit-Android/" target="_blank" rel="noopener">GoGit Site</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
