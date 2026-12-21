@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -176,6 +177,14 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
+                        )
+                    }
+                    IconButton(
+                        onClick = { navController.navigate(AppRoute.Notifications) },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Notifications",
                         )
                     }
                     Box {

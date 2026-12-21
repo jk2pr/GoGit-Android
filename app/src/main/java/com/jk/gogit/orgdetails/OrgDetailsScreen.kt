@@ -43,9 +43,11 @@ import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.R
 import com.jk.gogit.UiState
 import com.jk.gogit.components.ComposeLocalWrapper
+import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
+import com.jk.gogit.components.ShareIconButton
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.overview.GistItem
@@ -76,6 +78,19 @@ fun OrgDetailsScreen(login: String = AuthManager.getLogin().orEmpty()) {
                 )
             }
         },
+        menuItems =
+            if (resolvedLogin.isNotBlank()) {
+                listOf(
+                    DropdownMenuItemContent {
+                        ShareIconButton(
+                            url = "https://github.com/$resolvedLogin",
+                            title = title.value.ifBlank { resolvedLogin },
+                        )
+                    },
+                )
+            } else {
+                emptyList()
+            },
     ) {
         when (val result = viewModel.feedStateFlow.collectAsState().value) {
             is UiState.Loading ->

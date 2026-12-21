@@ -11,6 +11,8 @@ import com.jk.gogit.home.MyWorkListDataSource
 import com.jk.gogit.home.MyWorkListExecutor
 import com.jk.gogit.home.MyWorkListViewModel
 import com.jk.gogit.login.AuthViewModel
+import com.jk.gogit.notifications.NotificationViewModel
+import com.jk.gogit.notifications.services.NotificationExecutor
 import com.jk.gogit.organisation.OrgExecutor
 import com.jk.gogit.organisation.OrgListViewModel
 import com.jk.gogit.orgdetails.OrgDetailsExecutor
@@ -77,6 +79,7 @@ val appModule =
         single<PullRequestListDataSource> { PullRequestListExecutor(get()) }
         single<CreatePullRequestDataSource> { CreatePullRequestExecutor(get()) }
         single<CreateIssueDataSource> { CreateIssueExecutor(get()) }
+        single { NotificationExecutor(get()) }
         viewModel { _ -> AuthViewModel() }
         viewModel { params -> FeedViewModel(feedExecutor = get(), dispatchers = get(), login = params.get()) }
         viewModel { _ -> HomeDashboardViewModel(dataSource = get(), dispatchers = get()) }
@@ -195,6 +198,12 @@ val appModule =
                 dispatchers = get(),
                 owner = params.get(),
                 repo = params.get(),
+            )
+        }
+        viewModel { _ ->
+            NotificationViewModel(
+                executor = get(),
+                dispatchers = get(),
             )
         }
     }

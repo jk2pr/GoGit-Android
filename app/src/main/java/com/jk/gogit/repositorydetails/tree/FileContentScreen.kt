@@ -130,8 +130,24 @@ internal fun FileContentPage(
             loadedContent.entryType != "commit"
 
     val menuItems =
-        if (hasPreviewableText) {
-            buildList {
+        buildList {
+            if (!owner.isNullOrBlank() && !repo.isNullOrBlank()) {
+                val safeBranch = branch.ifBlank { "HEAD" }
+                val cleanDir = directoryPath.trim('/')
+                val filePath =
+                    if (cleanDir.isNotEmpty()) "$cleanDir/$fileName" else fileName
+                add(
+                    DropdownMenuItemContent(
+                        menu = {
+                            com.jk.gogit.components.ShareIconButton(
+                                url = "https://github.com/$owner/$repo/blob/$safeBranch/$filePath",
+                                title = fileName,
+                            )
+                        },
+                    ),
+                )
+            }
+            if (hasPreviewableText) {
                 if (!isMarkdown || showRaw) {
                     add(
                         DropdownMenuItemContent(
@@ -167,8 +183,6 @@ internal fun FileContentPage(
                     )
                 }
             }
-        } else {
-            emptyList()
         }
 
     Page(
