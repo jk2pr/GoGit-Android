@@ -78,10 +78,12 @@ import com.jk.gogit.extensions.formatNumber
 import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
+import com.jk.gogit.notifications.FcmTokenRegistrar
 import com.jk.gogit.pullrequest.PrCheckStatus
 import com.jk.gogit.review.InAppReviewCoordinator
 import com.jk.gogit.ui.theme.GoGitTheme
 import com.jk.gogit.ui.theme.primerColors
+import io.ktor.client.HttpClient
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -131,6 +133,13 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
     val resolvedLogin = loadedDashboard?.viewerLogin?.ifBlank { storedLogin } ?: storedLogin
     val resolvedAvatarUrl =
         loadedDashboard?.viewerAvatarUrl?.ifBlank { storedAvatarUrl } ?: storedAvatarUrl
+
+    val httpClient = koinInject<HttpClient>()
+    LaunchedEffect(resolvedLogin) {
+        if (resolvedLogin.isNotBlank()) {
+            FcmTokenRegistrar.registerToken(httpClient, resolvedLogin)
+        }
+    }
 
     var showAccountMenu by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
