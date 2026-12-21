@@ -243,24 +243,37 @@ fun IssuePrDetailScreen(
             }
         },
         menuItems =
-            listOf(
-                DropdownMenuItemContent {
-                    IconButton(
-                        onClick = {
-                            if (effectiveIsPullRequest && selectedTab == PrDetailTab.COMMITS) {
-                                viewModel.loadCommits(forceRefresh = true)
-                            } else {
-                                viewModel.loadDetail()
-                            }
+            buildList {
+                if (owner.isNotBlank() && repo.isNotBlank()) {
+                    val segment = if (effectiveIsPullRequest) "pull" else "issues"
+                    add(
+                        DropdownMenuItemContent {
+                            com.jk.gogit.components.ShareIconButton(
+                                url = "https://github.com/$owner/$repo/$segment/$number",
+                                title = "$owner/$repo #$number",
+                            )
                         },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh",
-                        )
-                    }
-                },
-            ),
+                    )
+                }
+                add(
+                    DropdownMenuItemContent {
+                        IconButton(
+                            onClick = {
+                                if (effectiveIsPullRequest && selectedTab == PrDetailTab.COMMITS) {
+                                    viewModel.loadCommits(forceRefresh = true)
+                                } else {
+                                    viewModel.loadDetail()
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh",
+                            )
+                        }
+                    },
+                )
+            },
     ) {
         when (val result = detailState) {
             is UiState.Loading -> CircularProgressIndicator()

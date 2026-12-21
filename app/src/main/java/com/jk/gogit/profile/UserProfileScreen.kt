@@ -33,6 +33,7 @@ import com.jk.gogit.components.ComposeLocalWrapper
 import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
+import com.jk.gogit.components.ShareIconButton
 import com.jk.gogit.components.SignOutConfirmationDialog
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
@@ -79,20 +80,30 @@ fun UserProfileScreen(login: String = AuthManager.getLogin().orEmpty()) {
             }
         },
         menuItems =
-            if (isOwnProfile) {
-                listOf(
-                    DropdownMenuItemContent {
-                        IconButton(onClick = { showSignOutDialog = true }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "Sign out",
-                                tint = MaterialTheme.primerColors.fgClosed,
+            buildList {
+                if (resolvedLogin.isNotBlank()) {
+                    add(
+                        DropdownMenuItemContent {
+                            ShareIconButton(
+                                url = "https://github.com/$resolvedLogin",
+                                title = title.value.ifBlank { "@$resolvedLogin" },
                             )
-                        }
-                    },
-                )
-            } else {
-                emptyList()
+                        },
+                    )
+                }
+                if (isOwnProfile) {
+                    add(
+                        DropdownMenuItemContent {
+                            IconButton(onClick = { showSignOutDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = "Sign out",
+                                    tint = MaterialTheme.primerColors.fgClosed,
+                                )
+                            }
+                        },
+                    )
+                }
             },
     ) {
         when (val result = viewModel.feedStateFlow.collectAsState().value) {
