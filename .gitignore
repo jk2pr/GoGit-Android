@@ -4,6 +4,8 @@
 /build
 /.idea/
 /_config.yml
-/keystore.Properties
-/secret.Properties
+/keystore.properties
+/secret.properties
 /Keystore
+/app/release/
+.DS_Store

@@ -25,12 +25,6 @@ jobs:
         env:
           GOOGLE_SERVICE_JSON: ${{ secrets.GOOGLE_SERVICE_JSON }}
         run: echo "$GOOGLE_SERVICE_JSON" > ./app/google-services.json
-      - name: Bump version
-        uses: chkfung/android-version-actions@v1.1
-        with:
-          gradlePath: app/build.gradle.kts # or app/build.gradle.kts
-          versionCode: ${{github.run_number}}
-          versionName: 2.0.0
       - name: Change wrapper permissions
         run: chmod +x ./gradlew
       - name: Clean
@@ -44,6 +38,12 @@ jobs:
         with:
           name: aab
           path: app/build/outputs/bundle/release/**.aab
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
       - name: Firebase App Distribution
         uses: wzieba/Firebase-Distribution-Github-Action@v1.7.0
         with:
