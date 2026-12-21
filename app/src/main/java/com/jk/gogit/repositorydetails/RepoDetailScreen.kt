@@ -56,9 +56,11 @@ import coil.request.ImageRequest
 import com.hoppers.GetRepoDetailsQuery
 import com.jk.gogit.R
 import com.jk.gogit.UiState
+import com.jk.gogit.components.DropdownMenuItemContent
 import com.jk.gogit.components.GoGitMarkdown
 import com.jk.gogit.components.OfflineError
 import com.jk.gogit.components.Page
+import com.jk.gogit.components.ShareIconButton
 import com.jk.gogit.components.TitleText
 import com.jk.gogit.components.localproviders.LocalNavController
 import com.jk.gogit.navigation.AppRoute
@@ -126,6 +128,15 @@ fun RepoDetailScreen(
                 }
             }
         },
+        menuItems =
+            listOf(
+                DropdownMenuItemContent {
+                    ShareIconButton(
+                        url = "https://github.com/$login/$repoName",
+                        title = "$login/$repoName",
+                    )
+                },
+            ),
     ) {
         when (val result = viewModel.userListStateFlow.collectAsState().value) {
             is UiState.Loading ->

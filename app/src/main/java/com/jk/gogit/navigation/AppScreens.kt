@@ -122,6 +122,9 @@ sealed interface AppRoute {
         val refPath: String,
         val contentKey: String,
     ) : AppRoute
+
+    @Serializable
+    data object Notifications : AppRoute
 }
 
 fun NavController.parentBackStackEntry(entry: NavBackStackEntry): NavBackStackEntry? {

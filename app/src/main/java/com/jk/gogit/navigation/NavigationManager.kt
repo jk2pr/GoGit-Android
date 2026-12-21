@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.hoppers.networkmodule.AuthManager
 import com.jk.gogit.components.localproviders.LocalNavController
@@ -15,6 +18,7 @@ import com.jk.gogit.home.ActivityFeedScreen
 import com.jk.gogit.home.HomeScreen
 import com.jk.gogit.home.MyWorkListScreen
 import com.jk.gogit.login.screen.LoginScreen
+import com.jk.gogit.notifications.NotificationScreen
 import com.jk.gogit.organisation.OrgListScreen
 import com.jk.gogit.orgdetails.OrgDetailsScreen
 import com.jk.gogit.profile.UserProfileScreen
@@ -32,10 +36,14 @@ import com.jk.gogit.search.SearchScreen
 import com.jk.gogit.users.UserListScreen
 
 @Composable
-fun Start() {
+fun Start(
+    pendingDeepLinkRoute: AppRoute? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+) {
     val navController = LocalNavController.current
     val startDestination: AppRoute =
         if (AuthManager.getAccessToken().isNullOrEmpty()) AppRoute.Login else AppRoute.Home
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(navController) {
         AuthManager.logoutEvents.collect {
             navController.navigate(AppRoute.Login) {
@@ -44,6 +52,17 @@ fun Start() {
                 }
                 launchSingleTop = true
             }
+        }
+    }
+    LaunchedEffect(pendingDeepLinkRoute, currentBackStackEntry) {
+        val target = pendingDeepLinkRoute ?: return@LaunchedEffect
+        val isSignedIn = !AuthManager.getAccessToken().isNullOrEmpty()
+        val isOnLogin = currentBackStackEntry?.destination?.hasRoute<AppRoute.Login>() == true
+        if (isSignedIn && !isOnLogin) {
+            navController.navigate(target) {
+                launchSingleTop = true
+            }
+            onDeepLinkConsumed()
         }
     }
     NavHost(
@@ -213,6 +232,9 @@ fun Start() {
                         ?.set(NavigationArgs.NEEDS_REFRESH, true)
                 },
             )
+        }
+        composable<AppRoute.Notifications> {
+            NotificationScreen()
         }
     }
 }
