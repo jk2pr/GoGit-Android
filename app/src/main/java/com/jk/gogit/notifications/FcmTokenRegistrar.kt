@@ -23,6 +23,8 @@ object FcmTokenRegistrar {
     private const val RENDER_BACKEND_URL =
         "https://gogit-webhook-server.onrender.com/register-token"
 
+    private var lastRegisteredUserToken: String? = null
+
     fun registerToken(
         client: HttpClient,
         username: String,
@@ -36,6 +38,10 @@ object FcmTokenRegistrar {
             }
 
             val token = task.result ?: return@addOnCompleteListener
+            val key = "$username:$token"
+            if (lastRegisteredUserToken == key) return@addOnCompleteListener
+            lastRegisteredUserToken = key
+
             Log.d("FcmTokenRegistrar", "Retrieved FCM Token for $username")
 
             CoroutineScope(Dispatchers.IO).launch {
@@ -48,6 +54,7 @@ object FcmTokenRegistrar {
                 }.onSuccess { response ->
                     Log.d("FcmTokenRegistrar", "Registered FCM token on Render server (${response.status})")
                 }.onFailure { e ->
+                    lastRegisteredUserToken = null
                     Log.e("FcmTokenRegistrar", "Failed to register FCM token on Render server", e)
                 }
             }
