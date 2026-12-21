@@ -1,12 +1,6 @@
 package com.jk.gogit.home
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.util.Log
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.navigation.NavBackStackEntry
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
@@ -86,12 +79,10 @@ import com.jk.gogit.extensions.formatNumber
 import com.jk.gogit.extensions.toColor
 import com.jk.gogit.navigation.AppRoute
 import com.jk.gogit.navigation.NavigationArgs
-import com.jk.gogit.notifications.FcmTokenRegistrar
 import com.jk.gogit.pullrequest.PrCheckStatus
 import com.jk.gogit.review.InAppReviewCoordinator
 import com.jk.gogit.ui.theme.GoGitTheme
 import com.jk.gogit.ui.theme.primerColors
-import io.ktor.client.HttpClient
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -141,35 +132,6 @@ fun HomeScreen(currentBackStackEntry: NavBackStackEntry? = null) {
     val resolvedLogin = loadedDashboard?.viewerLogin?.ifBlank { storedLogin } ?: storedLogin
     val resolvedAvatarUrl =
         loadedDashboard?.viewerAvatarUrl?.ifBlank { storedAvatarUrl } ?: storedAvatarUrl
-
-    val httpClient = koinInject<HttpClient>()
-    val context = LocalContext.current
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val permissionLauncher =
-            rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-                onResult = { isGranted ->
-                    Log.d("HomeScreen", "Notification permission granted: $isGranted")
-                },
-            )
-        LaunchedEffect(Unit) {
-            val permissionCheck =
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                )
-            if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
-
-    LaunchedEffect(resolvedLogin) {
-        if (resolvedLogin.isNotBlank()) {
-            FcmTokenRegistrar.registerToken(httpClient, resolvedLogin)
-        }
-    }
 
     var showAccountMenu by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
